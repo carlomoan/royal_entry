@@ -54,6 +54,7 @@ impl EventRepository {
                 min_pledge_plus_one, payment_instructions,
                 main_characters, guest_count_expected, rsvp_deadline,
                 pass_security_level, is_demo, name_cutoff_at, auto_issue_passes,
+                theme_color_primary, theme_color_secondary,
                 status, approval_status, send_save_the_date, created_at, updated_at
             )
             VALUES (
@@ -63,6 +64,7 @@ impl EventRepository {
                 COALESCE($20, ARRAY['sms','whatsapp','email']),
                 $21, $22, $23, $24,
                 $25, $26, $27, $30, COALESCE($31, FALSE), $32, COALESCE($33, TRUE),
+                COALESCE($34, '#0f172a'), COALESCE($35, '#c9a84c'),
                 'draft', 'pending', COALESCE($28, TRUE), $29, $29
             )
             RETURNING *
@@ -101,6 +103,8 @@ impl EventRepository {
         .bind(req.is_demo)
         .bind(req.name_cutoff_at.as_ref().map(|s| s.parse::<DateTime<Utc>>()).transpose().map_err(|_| crate::error::AppError::BadRequest("Invalid name_cutoff_at".to_string()))?)
         .bind(req.auto_issue_passes)
+        .bind(req.theme_color_primary.as_deref())
+        .bind(req.theme_color_secondary.as_deref())
         .fetch_one(pool)
         .await?;
 
@@ -218,6 +222,8 @@ impl EventRepository {
                 is_demo = COALESCE($29, is_demo),
                 name_cutoff_at = COALESCE($30, name_cutoff_at),
                 auto_issue_passes = COALESCE($31, auto_issue_passes),
+                theme_color_primary = COALESCE($32, theme_color_primary),
+                theme_color_secondary = COALESCE($33, theme_color_secondary),
                 updated_at = $27
             WHERE id = $1
             RETURNING *
@@ -256,6 +262,8 @@ impl EventRepository {
         .bind(req.is_demo)
         .bind(req.name_cutoff_at.as_ref().map(|s| s.parse::<DateTime<Utc>>()).transpose().map_err(|_| crate::error::AppError::BadRequest("Invalid name_cutoff_at".to_string()))?)
         .bind(req.auto_issue_passes)
+        .bind(req.theme_color_primary.as_deref())
+        .bind(req.theme_color_secondary.as_deref())
         .fetch_one(pool)
         .await?;
 

@@ -221,7 +221,7 @@ pub async fn register_names(
         .bind(json!({"full_name": pass.full_name, "phone": pass.phone}))
         .execute(state.db.pool())
         .await?;
-        let _ = send_checkin_credentials(&state, &event, pass.guest_id).await;
+        let _ = send_checkin_credentials(&state, &event, pass.guest_id, None, None).await;
         updated += 1;
     }
 

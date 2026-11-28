@@ -447,6 +447,19 @@ pub fn create_router(state: Arc<AppState>) -> Router {
             get(crate::handlers::card_issuing::guest_card_pdf),
         )
         .route(
+            "/api/v1/events/{eid}/card-batches",
+            get(crate::handlers::card_issuing::list_card_batches)
+                .post(crate::handlers::card_issuing::create_card_batch),
+        )
+        .route(
+            "/api/v1/events/{eid}/card-batches/{id}/retry",
+            post(crate::handlers::card_issuing::retry_card_batch),
+        )
+        .route(
+            "/api/v1/events/{eid}/card-batches/{id}/cancel",
+            post(crate::handlers::card_issuing::cancel_card_batch),
+        )
+        .route(
             "/api/v1/events/{eid}/arrival-messages",
             get(crate::handlers::arrival::list_messages)
                 .post(crate::handlers::arrival::create_message),

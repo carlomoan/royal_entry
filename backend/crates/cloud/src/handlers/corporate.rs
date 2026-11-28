@@ -640,6 +640,30 @@ pub async fn confirm_booking(
     }
 
     let view = load_booking_view(state.db.pool(), booking).await?;
+
+    // Send the company contact their public pass-registration link. This page
+    // is the only system access the respondent needs — no account login.
+    if let (Some(email), Some(token)) = (
+        view.booking.contact_email.as_deref().filter(|e| !e.trim().is_empty()),
+        view.booking.registration_token.as_deref(),
+    ) {
+        let link = format!("{}/b/{}", state.config.app.frontend_url.trim_end_matches('/'), token);
+        let deadline = event.name_cutoff_at
+            .map(|d| d.format("%d %B %Y at %H:%M").to_string())
+            .unwrap_or_else(|| "the event date".to_string());
+        let html = crate::services::channels::html_wrap(&format!(
+            "<p>Dear {},</p><p>Your booking for {} is confirmed. Please register the names of your expected guests before <strong>{}</strong>.</p><p><a href=\"{}\">Open the guest registration page</a></p><p>This link is private to your company. Do not share it.</p>",
+            view.booking.contact_person, event.title, deadline, link
+        ));
+        if let Err(e) = state.channels.email(
+            email,
+            &format!("{} — register your expected guests", event.title),
+            &html,
+        ).await {
+            tracing::warn!(booking_id = %booking_id, error = %e, "Could not send registration link");
+        }
+    }
+
     let _ = crate::services::NotificationService::create_org(
         state.db.pool(),
         org_id,
@@ -1561,7 +1585,7 @@ pub async fn reassign_pass(
         "pass_reassigned", json!({"full_name": payload.full_name, "phone": payload.phone}),
     )
     .await?;
-    let _ = crate::handlers::card_issuing::send_checkin_credentials(&state, &event, guest_id).await;
+    let _ = crate::handlers::card_issuing::send_checkin_credentials(&state, &event, guest_id, None, None).await;
     Ok(Json(json!({ "success": true, "message": "Pass reassigned and new credentials sent" })))
 }
 

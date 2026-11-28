@@ -1,8 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { SlidersHorizontal, Plus, Edit2, Trash2 } from "lucide-react";
+import { SlidersHorizontal, Plus, Edit2, Trash2, Save } from "lucide-react";
 import toast from "react-hot-toast";
 import api from "@/lib/api";
 import { Card, Button, Modal, Input } from "@/components/ui";
@@ -18,6 +18,31 @@ export default function GlobalVariablesSection() {
     queryKey: ["platform-global-variables"],
     queryFn: async () => (await api.get("/platform/global-variables")).data.data,
   });
+
+  const { data: settings = {} } = useQuery({
+    queryKey: ["system-settings"],
+    queryFn: async () => (await api.get("/settings/system")).data.data,
+  });
+  const [idleMinutes, setIdleMinutes] = useState("2");
+
+  useEffect(() => {
+    setIdleMinutes(String(settings?.idle_timeout_minutes ?? 2));
+  }, [settings?.idle_timeout_minutes]);
+
+  const sessionMutation = useMutation({
+    mutationFn: (minutes: number) => api.put("/settings/system", { settings: { idle_timeout_minutes: minutes } }),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["system-settings"] }); toast.success("Session timeout saved"); },
+    onError: (e: any) => toast.error(e?.message ?? "Failed"),
+  });
+
+  const handleSaveSession = () => {
+    const minutes = Number(idleMinutes);
+    if (!Number.isFinite(minutes) || minutes < 1 || minutes > 1440) {
+      toast.error("Enter a timeout between 1 and 1440 minutes");
+      return;
+    }
+    sessionMutation.mutate(minutes);
+  };
 
   const createMutation = useMutation({
     mutationFn: (payload: any) => api.post("/platform/global-variables", payload),
@@ -67,6 +92,26 @@ export default function GlobalVariablesSection() {
         </div>
         <Button onClick={() => setCreateOpen(true)}><Plus className="h-4 w-4" /> Add variable</Button>
       </div>
+
+      <Card title="Session">
+        <div className="space-y-4">
+          <Input
+            label="Idle timeout (minutes)"
+            type="number"
+            min={1}
+            max={1440}
+            step={1}
+            value={idleMinutes}
+            onChange={(e) => setIdleMinutes(e.target.value)}
+            hint="Users are signed out after this period of inactivity and must confirm their identity again. Scanner attendants are exempt."
+          />
+          <div className="flex justify-end">
+            <Button onClick={handleSaveSession} isLoading={sessionMutation.isPending}>
+              <Save className="h-4 w-4" /> Save
+            </Button>
+          </div>
+        </div>
+      </Card>
 
       {isLoading ? (
         <p className="text-sm text-slate-500">Loading…</p>

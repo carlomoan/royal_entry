@@ -263,6 +263,14 @@
 - ✅ Email and WhatsApp check-in delivery attach the SAME fully rendered card image (WhatsApp via NextSMS `header.image` with base64). Public PDF download uses the same rendered card.
 - ✅ Card Studio has a field-position designer: four draggable/resizable boxes, per-field colour and alignment controls, and a reset-to-Caritas-layout button.
 
+### Settings, access & batch card delivery (2026-11-28)
+- ✅ Idle auto-logout minutes are configurable in Settings → Global Variables (`idle_timeout_minutes`), with env/default fallback and scanner exemption intact.
+- ✅ Billing is hidden from users without `payments:read` in both platform and account sidebars; the page itself shows an access-denied card for unauthorized users.
+- ✅ Event brand colours (`theme_color_primary`, `theme_color_secondary`) are editable in event settings with a live preview.
+- ✅ Corporate booking confirmation emails the contact a private `/b/{token}` pass-registration link with the configured deadline; the backend enforces that deadline.
+- ✅ Michango supports selecting many guests and sending check-in cards as a batch with channel + message. `GET /events/{eid}/card-batches` powers a Messages-tab report with per-guest status/reason, plus retry and cancel actions.
+- ✅ WhatsApp template UI can insert any supported event variable; the backend consumes the saved `whatsapp_checkin_card_body` setting.
+
 ### Broadcast resilience & cleanup (2026-11-27)
 - ✅ SMS broadcasts try the NextSMS batch endpoint first, then automatically fall back to individual single sends when the batch is rejected (e.g. duplicate protection or sender not enabled for bulk). Verified: batch 422 → 13 single sends → 13 sent / 0 failed.
 - ✅ Failed broadcasts can be removed: `DELETE /events/{eid}/broadcasts/{id}` removes a campaign and its deliveries; `DELETE .../deliveries` clears failed rows while keeping history. Both exposed in the Broadcast tab.

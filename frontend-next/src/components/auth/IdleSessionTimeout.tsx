@@ -5,11 +5,14 @@
 // must sign in again (identity confirmation) on the login page, which shows a
 // "session expired" notice.
 //
-// Timeout is configurable via NEXT_PUBLIC_IDLE_TIMEOUT_MINUTES (default 2).
+// Timeout is configurable via NEXT_PUBLIC_IDLE_TIMEOUT_MINUTES (default 2) or
+// the system setting `idle_timeout_minutes` (which takes precedence).
 // ==============================================================================
-import { useEffect, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { useRouter } from "next/router";
+import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/lib/auth";
+import api from "@/lib/api";
 
 const DEFAULT_IDLE_MINUTES = 2;
 const CHECK_INTERVAL_MS = 15_000;
@@ -18,10 +21,20 @@ export default function IdleSessionTimeout() {
   const { isAuthenticated, logout, user } = useAuth();
   const router = useRouter();
 
+  const { data: settings } = useQuery({
+    queryKey: ["system-settings"],
+    queryFn: async () => (await api.get("/settings/system")).data.data,
+    enabled: isAuthenticated,
+  });
+
   const lastActivity = useRef<number>(Date.now());
-  const timeoutMs = useRef<number>(
-    (parseInt(process.env.NEXT_PUBLIC_IDLE_TIMEOUT_MINUTES ?? "", 10) || DEFAULT_IDLE_MINUTES) * 60_000
-  );
+  const timeoutMs = useMemo(() => {
+    const configured = Number(settings?.idle_timeout_minutes);
+    const minutes = Number.isFinite(configured) && configured >= 1
+      ? configured
+      : parseInt(process.env.NEXT_PUBLIC_IDLE_TIMEOUT_MINUTES ?? "", 10) || DEFAULT_IDLE_MINUTES;
+    return minutes * 60_000;
+  }, [settings?.idle_timeout_minutes]);
 
   useEffect(() => {
     if (!isAuthenticated) return;
@@ -54,7 +67,7 @@ export default function IdleSessionTimeout() {
     };
 
     const check = () => {
-      if (Date.now() - lastActivity.current >= timeoutMs.current) {
+      if (Date.now() - lastActivity.current >= timeoutMs) {
         expire();
       }
     };
@@ -73,7 +86,7 @@ export default function IdleSessionTimeout() {
       window.clearInterval(interval);
       document.removeEventListener("visibilitychange", onVisibility);
     };
-  }, [isAuthenticated, router.pathname, logout, user?.role]);
+  }, [isAuthenticated, router.pathname, logout, user?.role, timeoutMs]);
 
   return null;
 }

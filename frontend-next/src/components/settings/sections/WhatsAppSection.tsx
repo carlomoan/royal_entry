@@ -12,6 +12,24 @@ const SANDBOX_WARNING =
 const NEXTSMS_TEMPLATE_WARNING =
   "NextSMS v2 uses named placeholders in the approved template body, e.g. `RoyalEntry: {message}`. The placeholder names below must match the template exactly (without braces), in body order. The template must be active and approved; otherwise delivery fails after the API accepts the request. Base URL: https://messaging-service.co.tz";
 
+const TEMPLATE_BODY_ID = "whatsapp-template-body";
+
+const WHATSAPP_VARIABLES = [
+  { name: "guest_name", label: "Guest name" },
+  { name: "event_title", label: "Event title" },
+  { name: "check_in_link", label: "Check-in link" },
+  { name: "entry_code", label: "Entry code" },
+  { name: "qr_url", label: "QR image" },
+  { name: "pdf_url", label: "PDF card" },
+  { name: "table", label: "Table" },
+  { name: "category", label: "Category" },
+  { name: "date", label: "Event date" },
+  { name: "venue", label: "Venue" },
+  { name: "phone", label: "Phone" },
+] as const;
+
+const QUICK_VARIABLES = ["guest_name", "event_title", "check_in_link", "entry_code"] as const;
+
 type ChannelReceipt = {
   provider?: string;
   success?: boolean;
@@ -50,6 +68,8 @@ export default function WhatsAppSection() {
   const [testTo, setTestTo] = useState("");
   const [testMessage, setTestMessage] = useState("VARIABLE-TEST-123");
   const [testResult, setTestResult] = useState<ChannelTestResult | null>(null);
+  const [templateBody, setTemplateBody] = useState("");
+  const [moreVariable, setMoreVariable] = useState("");
 
   useEffect(() => {
     setProvider(asText(settings?.whatsapp_provider));
@@ -60,7 +80,22 @@ export default function WhatsAppSection() {
     setNextsmsTemplate(asText(settings?.nextsms_whatsapp_template));
     setNextsmsPlaceholders(asText(settings?.nextsms_whatsapp_placeholders, "message"));
     setSandbox(asBool(settings?.enable_whatsapp_sandbox));
+    setTemplateBody(asText(settings?.whatsapp_checkin_card_body));
   }, [settings]);
+
+  const insertVariable = (name: string) => {
+    const token = `{{${name}}}`;
+    const el = document.getElementById(TEMPLATE_BODY_ID) as HTMLTextAreaElement | null;
+    const atCursor = !!el && document.activeElement === el;
+    const start = atCursor ? el!.selectionStart : templateBody.length;
+    const end = atCursor ? el!.selectionEnd : templateBody.length;
+    setTemplateBody(`${templateBody.slice(0, start)}${token}${templateBody.slice(end)}`);
+    requestAnimationFrame(() => {
+      if (!el) return;
+      el.focus();
+      el.setSelectionRange(start + token.length, start + token.length);
+    });
+  };
 
   const saveMutation = useMutation({
     mutationFn: (payload: Record<string, unknown>) => api.put("/settings/system", { settings: payload }),
@@ -145,6 +180,50 @@ export default function WhatsAppSection() {
         </Card>
       )}
 
+      <Card title="Message template">
+        <div className="space-y-4">
+          <p className="text-xs text-slate-500">
+            Variables are replaced with guest and event details when the WhatsApp card message is sent.
+          </p>
+          <div>
+            <p className="mb-2 text-xs font-semibold text-slate-600">Insert a variable at the cursor</p>
+            <div className="flex flex-wrap gap-1.5">
+              {QUICK_VARIABLES.map((name) => (
+                <button
+                  key={name}
+                  type="button"
+                  onClick={() => insertVariable(name)}
+                  className="rounded-full border border-gold-200 bg-gold-50 px-2.5 py-1 font-mono text-[11px] text-gold-700 transition hover:bg-gold-100"
+                >
+                  {`{{${name}}}`}
+                </button>
+              ))}
+            </div>
+          </div>
+          <Select
+            label="More variables"
+            value={moreVariable}
+            onChange={(e) => {
+              if (e.target.value) insertVariable(e.target.value);
+              setMoreVariable("");
+            }}
+          >
+            <option value="">More variables…</option>
+            {WHATSAPP_VARIABLES.map(({ name, label }) => (
+              <option key={name} value={name}>{label} → {`{{${name}}}`}</option>
+            ))}
+          </Select>
+          <Textarea
+            id={TEMPLATE_BODY_ID}
+            label="Template body"
+            rows={5}
+            value={templateBody}
+            onChange={(e) => setTemplateBody(e.target.value)}
+            placeholder="Hi {{guest_name}}, your card for {{event_title}} is ready. Code: {{entry_code}}"
+          />
+        </div>
+      </Card>
+
       <Card title="Testing">
         <div className="space-y-2">
           <label className="flex items-center gap-2 text-sm font-medium text-slate-700">
@@ -165,6 +244,7 @@ export default function WhatsAppSection() {
             nextsms_whatsapp_template: nextsmsTemplate,
             nextsms_whatsapp_placeholders: nextsmsPlaceholders,
             enable_whatsapp_sandbox: sandbox,
+            whatsapp_checkin_card_body: templateBody,
           };
           if (accessToken.trim()) payload.whatsapp_access_token = accessToken;
           saveMutation.mutate(payload);

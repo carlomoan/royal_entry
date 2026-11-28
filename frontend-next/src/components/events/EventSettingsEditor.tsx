@@ -23,6 +23,8 @@ type SettingsForm = {
   auto_issue_passes: boolean;
   name_cutoff_at: string;
   is_demo: boolean;
+  theme_color_primary: string;
+  theme_color_secondary: string;
 };
 
 const EMPTY_FORM: SettingsForm = {
@@ -41,9 +43,16 @@ const EMPTY_FORM: SettingsForm = {
   auto_issue_passes: true,
   name_cutoff_at: "",
   is_demo: false,
+  theme_color_primary: "#0f172a",
+  theme_color_secondary: "#c9a84c",
 };
 
 const CHANNELS = ["sms", "whatsapp", "email"] as const;
+
+/** Native colour inputs only accept #rrggbb; fall back to the backend defaults. */
+function asHexColor(value: unknown, fallback: string): string {
+  return typeof value === "string" && /^#[0-9a-fA-F]{6}$/.test(value) ? value : fallback;
+}
 
 type ParkingVariant = {
   id: string;
@@ -102,6 +111,8 @@ export default function EventSettingsEditor({ eventId }: { eventId: string }) {
       auto_issue_passes: event.auto_issue_passes ?? true,
       name_cutoff_at: toLocalInput(event.name_cutoff_at),
       is_demo: event.is_demo ?? false,
+      theme_color_primary: asHexColor(event.theme_color_primary, "#0f172a"),
+      theme_color_secondary: asHexColor(event.theme_color_secondary, "#c9a84c"),
     });
   }, [summary?.event]);
 
@@ -186,6 +197,8 @@ export default function EventSettingsEditor({ eventId }: { eventId: string }) {
       auto_issue_passes: form.auto_issue_passes,
       name_cutoff_at: form.name_cutoff_at ? new Date(form.name_cutoff_at).toISOString() : null,
       is_demo: form.is_demo,
+      theme_color_primary: form.theme_color_primary,
+      theme_color_secondary: form.theme_color_secondary,
     });
   };
 
@@ -211,6 +224,54 @@ export default function EventSettingsEditor({ eventId }: { eventId: string }) {
             <option value="family">Family</option>
             <option value="corporate">Corporate</option>
           </Select>
+        </section>
+
+        {/* Event colours */}
+        <section className="space-y-3 border-t border-slate-100 pt-5">
+          <div>
+            <h4 className="text-sm font-bold text-navy-950">Event colours</h4>
+            <p className="mt-0.5 text-xs text-slate-500">
+              Brand colours used on invitations, check-in cards and gate screens.
+            </p>
+          </div>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <label className="flex items-center gap-3 rounded-lg border border-slate-200 p-3">
+              <input
+                type="color"
+                value={form.theme_color_primary}
+                onChange={(e) => set("theme_color_primary", e.target.value)}
+                aria-label="Primary colour"
+                className="h-9 w-12 cursor-pointer rounded border-0 bg-transparent p-0"
+              />
+              <span className="text-sm font-medium text-slate-700">Primary colour</span>
+              <span className="ml-auto font-mono text-xs text-slate-400">{form.theme_color_primary}</span>
+            </label>
+            <label className="flex items-center gap-3 rounded-lg border border-slate-200 p-3">
+              <input
+                type="color"
+                value={form.theme_color_secondary}
+                onChange={(e) => set("theme_color_secondary", e.target.value)}
+                aria-label="Secondary colour"
+                className="h-9 w-12 cursor-pointer rounded border-0 bg-transparent p-0"
+              />
+              <span className="text-sm font-medium text-slate-700">Secondary colour</span>
+              <span className="ml-auto font-mono text-xs text-slate-400">{form.theme_color_secondary}</span>
+            </label>
+          </div>
+          <div className="flex h-12 overflow-hidden rounded-lg border border-slate-200" aria-label="Event colour preview">
+            <div
+              className="flex flex-1 items-center px-3 text-xs font-semibold text-white"
+              style={{ backgroundColor: form.theme_color_primary }}
+            >
+              Primary
+            </div>
+            <div
+              className="flex flex-1 items-center px-3 text-xs font-semibold text-navy-950"
+              style={{ backgroundColor: form.theme_color_secondary }}
+            >
+              Secondary
+            </div>
+          </div>
         </section>
 
         {/* Card issuing */}

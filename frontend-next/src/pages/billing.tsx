@@ -12,7 +12,7 @@ import { Card, Badge, Button, StatCard, Modal, Input } from "@/components/ui";
 import { formatTZS, formatDate } from "@/lib/utils";
 import ReceiptDocument from "@/components/billing/ReceiptDocument";
 import { useAuth } from "@/lib/auth";
-import { isPlatformAdmin } from "@/lib/roles";
+import { can, isPlatformAdmin } from "@/lib/roles";
 
 /* Local datetime formatter (DB timestamps are ISO strings) */
 const fmtDateTime = (v?: string | null) =>
@@ -31,7 +31,7 @@ const INVOICE_BADGE: Record<string, "green" | "blue" | "rose" | "slate"> = {
 
 export default function BillingPage() {
   const qc = useQueryClient();
-  const { user } = useAuth();
+  const { user, isAuthenticated } = useAuth();
   const platformAdmin = isPlatformAdmin(user?.role);
   const [payInvoice, setPayInvoice] = useState<any | null>(null);
   const [viewInvoice, setViewInvoice] = useState<any | null>(null);
@@ -96,6 +96,14 @@ export default function BillingPage() {
   };
 
   const loading = subLoading || invLoading;
+
+  if (isAuthenticated && !can(user?.role, "payments:read")) {
+    return (
+      <Card title="Access denied">
+        <p className="text-sm text-slate-600">Access denied — you do not have permission to view billing</p>
+      </Card>
+    );
+  }
 
   return (
     <div className="space-y-6">

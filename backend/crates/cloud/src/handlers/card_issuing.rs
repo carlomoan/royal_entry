@@ -303,6 +303,8 @@ pub async fn send_checkin_credentials(
     state: &Arc<AppState>,
     event: &crate::models::event::Event,
     guest_id: Uuid,
+    channel_override: Option<&str>,
+    message_override: Option<&str>,
 ) -> AppResult<bool> {
     let guest = sqlx::query_as::<_, crate::models::guest::Guest>(
         "SELECT * FROM guests WHERE id = $1",
@@ -368,6 +370,7 @@ pub async fn send_checkin_credentials(
     .await
     .unwrap_or_else(|_| crate::qr::render::render_qr_png(&link).unwrap_or_default());
 
+    let sms_body = message_override.unwrap_or(&sms_body).to_string();
     let subject = format!("Your check-in card — {}", event.title);
     let email = guest.email.as_deref().filter(|e| !e.trim().is_empty());
     let phone = guest.phone.trim();
@@ -377,16 +380,31 @@ pub async fn send_checkin_credentials(
     let mut delivered = false;
     let mut used_body = sms_body.clone();
 
-    if !feature_phone && !phone.is_empty() && state.channels.is_whatsapp_ready() {
-        let whatsapp_body = crate::services::templates::render_channel_template(
-            state.db.pool(), event.organization_id, "whatsapp", "checkin_card", &vars,
+    let want_whatsapp = channel_override.map(|c| c == "whatsapp").unwrap_or(!feature_phone)
+        && state.channels.is_whatsapp_ready();
+    let want_email = channel_override.map(|c| c == "email").unwrap_or(true);
+    let want_sms = channel_override.map(|c| c == "sms").unwrap_or(true);
+
+    if want_whatsapp && !phone.is_empty() {
+        let saved_whatsapp_body: Option<String> = sqlx::query_scalar(
+            "SELECT setting_value #>> '{}' FROM system_settings WHERE setting_key = 'whatsapp_checkin_card_body'",
         )
+        .fetch_optional(state.db.pool())
         .await
-        .unwrap_or_else(|| format!(
-            "{}\n\nCheck-in card PDF: {}",
-            sms_body,
-            vars.get("pdf_url").and_then(|v| v.as_str()).unwrap_or("")
-        ));
+        .ok()
+        .flatten();
+        let whatsapp_body = saved_whatsapp_body
+            .and_then(|t| {
+                let mut hbs = handlebars::Handlebars::new();
+                hbs.set_strict_mode(false);
+                hbs.render_template(&t, &vars).ok()
+            })
+            .or_else(|| None)
+            .unwrap_or_else(|| format!(
+                "{}\n\nCheck-in card PDF: {}",
+                sms_body,
+                vars.get("pdf_url").and_then(|v| v.as_str()).unwrap_or("")
+            ));
         let receipt = state.channels.whatsapp_card(phone, &card_png, &whatsapp_body).await;
         if receipt.as_ref().map(|r| r.success).unwrap_or(false) {
             used_body = whatsapp_body;
@@ -398,7 +416,7 @@ pub async fn send_checkin_credentials(
         }
     }
 
-    if !delivered {
+    if !delivered && want_email {
         if let Some(to) = email {
             if state.channels.is_email_ready() {
                 let html = crate::services::channels::html_wrap(&body.replace('\n', "<br>"));
@@ -418,7 +436,7 @@ pub async fn send_checkin_credentials(
         }
     }
 
-    if !delivered && !phone.is_empty() && state.channels.is_sms_ready() {
+    if !delivered && want_sms && !phone.is_empty() && state.channels.is_sms_ready() {
         let receipts = state.channels.sms(&[phone.to_string()], &sms_body).await;
         if receipts.as_ref().map(|rs| rs.iter().any(|r| r.success)).unwrap_or(false) {
             delivered = true;
@@ -481,7 +499,7 @@ pub async fn send_checkin_to_guest(
             .await?;
     }
 
-    let delivered = send_checkin_credentials(&state, &event, guest_id).await?;
+    let delivered = send_checkin_credentials(&state, &event, guest_id, None, None).await?;
     Ok(Json(json!({
         "success": true,
         "data": {
@@ -547,7 +565,7 @@ pub async fn send_checkin_bulk(
                 .execute(state.db.pool())
                 .await?;
         }
-        match send_checkin_credentials(&state, &event, *guest_id).await {
+        match send_checkin_credentials(&state, &event, *guest_id, None, None).await {
             Ok(true) => sent += 1,
             Ok(false) => {
                 failed += 1;
@@ -646,4 +664,178 @@ pub async fn public_card_pdf(
         )],
         pdf,
     ).into_response())
+}
+
+#[derive(Debug, serde::Deserialize)]
+pub struct CreateCardBatchRequest {
+    pub guest_ids: Vec<Uuid>,
+    pub channel: Option<String>,
+    pub message: Option<String>,
+}
+
+/// POST /events/{eid}/card-batches — send check-in cards to a chosen set of
+/// guests and keep a per-recipient delivery report for the Messages tab.
+pub async fn create_card_batch(
+    State(state): State<Arc<AppState>>,
+    Extension(claims): Extension<Claims>,
+    Path(event_id): Path<Uuid>,
+    Json(payload): Json<CreateCardBatchRequest>,
+) -> AppResult<Json<serde_json::Value>> {
+    let org_id = Uuid::parse_str(&claims.org_id).map_err(|_| AppError::InvalidToken)?;
+    let actor_id = Uuid::parse_str(&claims.sub).map_err(|_| AppError::InvalidToken)?;
+    let event = crate::repository::event_repository::EventRepository::get_by_id(state.db.pool(), event_id)
+        .await?.ok_or(AppError::EventNotFound)?;
+    if event.organization_id != org_id { return Err(AppError::Forbidden); }
+    if payload.guest_ids.is_empty() {
+        return Err(AppError::ValidationError("Select at least one guest".to_string()));
+    }
+    let channel = payload.channel.clone().unwrap_or_else(|| "auto".to_string());
+    let batch_id = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO card_send_batches (id, event_id, created_by, channel, message, status) VALUES ($1,$2,$3,$4,$5,'sending')",
+    )
+    .bind(batch_id).bind(event_id).bind(actor_id).bind(&channel).bind(payload.message.as_deref())
+    .execute(state.db.pool()).await?;
+
+    let mut sent = 0; let mut failed = 0;
+    for guest_id in &payload.guest_ids {
+        let belongs: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM guests WHERE id=$1 AND event_id=$2)")
+            .bind(guest_id).bind(event_id).fetch_one(state.db.pool()).await?;
+        if !belongs {
+            sqlx::query("INSERT INTO card_send_items (id,batch_id,guest_id,status,error) VALUES ($1,$2,$3,'failed','Guest not in event')")
+                .bind(Uuid::new_v4()).bind(batch_id).bind(guest_id).execute(state.db.pool()).await?;
+            failed += 1; continue;
+        }
+        let issued: Option<DateTime<Utc>> = sqlx::query_scalar("SELECT card_issued_at FROM guests WHERE id=$1")
+            .bind(guest_id).fetch_one(state.db.pool()).await?;
+        if issued.is_none() {
+            if !is_eligible_for_card(state.db.pool(), &event, *guest_id).await? {
+                sqlx::query("INSERT INTO card_send_items (id,batch_id,guest_id,status,error) VALUES ($1,$2,$3,'failed','Card not available yet')")
+                    .bind(Uuid::new_v4()).bind(batch_id).bind(guest_id).execute(state.db.pool()).await?;
+                failed += 1; continue;
+            }
+            sqlx::query("UPDATE guests SET card_issued_at=NOW(), updated_at=NOW() WHERE id=$1")
+                .bind(guest_id).execute(state.db.pool()).await?;
+        }
+        let override_channel = if channel == "auto" { None } else { Some(channel.as_str()) };
+        match send_checkin_credentials(&state, &event, *guest_id, override_channel, payload.message.as_deref()).await {
+            Ok(true) => {
+                sqlx::query("INSERT INTO card_send_items (id,batch_id,guest_id,status,channel,sent_at) VALUES ($1,$2,$3,'sent',$4,NOW())")
+                    .bind(Uuid::new_v4()).bind(batch_id).bind(guest_id).bind(&channel)
+                    .execute(state.db.pool()).await?;
+                sent += 1;
+            }
+            Ok(false) | Err(_) => {
+                sqlx::query("INSERT INTO card_send_items (id,batch_id,guest_id,status,channel,error) VALUES ($1,$2,$3,'failed',$4,'No channel could deliver the card')")
+                    .bind(Uuid::new_v4()).bind(batch_id).bind(guest_id).bind(&channel)
+                    .execute(state.db.pool()).await?;
+                failed += 1;
+            }
+        }
+    }
+    sqlx::query("UPDATE card_send_batches SET status='completed', updated_at=NOW() WHERE id=$1")
+        .bind(batch_id).execute(state.db.pool()).await?;
+    Ok(Json(json!({ "success": true, "data": { "batch_id": batch_id, "sent": sent, "failed": failed } })))
+}
+
+/// GET /events/{eid}/card-batches — batches with per-guest delivery results.
+pub async fn list_card_batches(
+    State(state): State<Arc<AppState>>,
+    Extension(claims): Extension<Claims>,
+    Path(event_id): Path<Uuid>,
+) -> AppResult<Json<serde_json::Value>> {
+    let org_id = Uuid::parse_str(&claims.org_id).map_err(|_| AppError::InvalidToken)?;
+    let owned: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM events WHERE id=$1 AND organization_id=$2)")
+        .bind(event_id).bind(org_id).fetch_one(state.db.pool()).await?;
+    if !owned { return Err(AppError::Forbidden); }
+    let rows = sqlx::query(
+        r#"SELECT b.id, b.channel, b.message, b.status, b.created_at,
+                  g.full_name AS guest_name, i.guest_id, i.status AS item_status, i.error, i.sent_at
+           FROM card_send_batches b
+           LEFT JOIN card_send_items i ON i.batch_id = b.id
+           LEFT JOIN guests g ON g.id = i.guest_id
+           WHERE b.event_id = $1
+           ORDER BY b.created_at DESC, i.created_at ASC
+           LIMIT 500"#,
+    )
+    .bind(event_id).fetch_all(state.db.pool()).await?;
+    let mut batches: Vec<serde_json::Value> = Vec::new();
+    for row in rows {
+        let batch_id: Uuid = row.try_get("id")?;
+        let mut batch = batches.iter_mut().find(|b| b.get("id") == Some(&json!(batch_id)));
+        if batch.is_none() {
+            batches.push(json!({
+                "id": batch_id,
+                "channel": row.try_get::<String,_>("channel").unwrap_or_default(),
+                "message": row.try_get::<Option<String>,_>("message").ok().flatten(),
+                "status": row.try_get::<String,_>("status").unwrap_or_default(),
+                "created_at": row.try_get::<Option<DateTime<Utc>>,_>("created_at").ok().flatten(),
+                "items": [],
+            }));
+            batch = batches.last_mut();
+        }
+        if let Some(items) = batch.and_then(|b| b.get_mut("items")).and_then(|v| v.as_array_mut()) {
+            if row.try_get::<Option<Uuid>,_>("guest_id").ok().flatten().is_some() {
+                items.push(json!({
+                    "guest_id": row.try_get::<Option<Uuid>,_>("guest_id").ok().flatten(),
+                    "guest_name": row.try_get::<Option<String>,_>("guest_name").ok().flatten(),
+                    "status": row.try_get::<Option<String>,_>("item_status").ok().flatten(),
+                    "error": row.try_get::<Option<String>,_>("error").ok().flatten(),
+                    "sent_at": row.try_get::<Option<DateTime<Utc>>,_>("sent_at").ok().flatten(),
+                }));
+            }
+        }
+    }
+    Ok(Json(json!({ "success": true, "data": batches })))
+}
+
+/// POST /events/{eid}/card-batches/{id}/retry — retry failed items in a batch.
+pub async fn retry_card_batch(
+    State(state): State<Arc<AppState>>,
+    Extension(claims): Extension<Claims>,
+    Path((event_id, batch_id)): Path<(Uuid, Uuid)>,
+) -> AppResult<Json<serde_json::Value>> {
+    let org_id = Uuid::parse_str(&claims.org_id).map_err(|_| AppError::InvalidToken)?;
+    let event = crate::repository::event_repository::EventRepository::get_by_id(state.db.pool(), event_id)
+        .await?.ok_or(AppError::EventNotFound)?;
+    if event.organization_id != org_id { return Err(AppError::Forbidden); }
+    let batch = sqlx::query("SELECT channel, message, status FROM card_send_batches WHERE id=$1 AND event_id=$2")
+        .bind(batch_id).bind(event_id).fetch_optional(state.db.pool()).await?
+        .ok_or(AppError::NotFound("Batch not found".to_string()))?;
+    let channel: String = batch.try_get("channel").unwrap_or_default();
+    let message: Option<String> = batch.try_get("message").ok();
+    let guest_ids: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT guest_id FROM card_send_items WHERE batch_id=$1 AND status='failed'",
+    ).bind(batch_id).fetch_all(state.db.pool()).await?;
+    let mut retried = 0;
+    let override_channel = if channel == "auto" { None } else { Some(channel.as_str()) };
+    for guest_id in guest_ids {
+        match send_checkin_credentials(&state, &event, guest_id, override_channel, message.as_deref()).await {
+            Ok(true) => {
+                sqlx::query("UPDATE card_send_items SET status='sent', error=NULL, sent_at=NOW() WHERE batch_id=$1 AND guest_id=$2 AND status='failed'")
+                    .bind(batch_id).bind(guest_id).execute(state.db.pool()).await?;
+                retried += 1;
+            }
+            _ => {}
+        }
+    }
+    Ok(Json(json!({ "success": true, "data": { "retried": retried } })))
+}
+
+/// POST /events/{eid}/card-batches/{id}/cancel — cancel pending items.
+pub async fn cancel_card_batch(
+    State(state): State<Arc<AppState>>,
+    Extension(claims): Extension<Claims>,
+    Path((event_id, batch_id)): Path<(Uuid, Uuid)>,
+) -> AppResult<Json<serde_json::Value>> {
+    let org_id = Uuid::parse_str(&claims.org_id).map_err(|_| AppError::InvalidToken)?;
+    let owned: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM events WHERE id=$1 AND organization_id=$2)")
+        .bind(event_id).bind(org_id).fetch_one(state.db.pool()).await?;
+    if !owned { return Err(AppError::Forbidden); }
+    let result = sqlx::query(
+        "UPDATE card_send_items SET status='cancelled' WHERE batch_id=$1 AND status='pending' AND batch_id IN (SELECT id FROM card_send_batches WHERE event_id=$2)",
+    ).bind(batch_id).bind(event_id).execute(state.db.pool()).await?;
+    sqlx::query("UPDATE card_send_batches SET status='cancelled', updated_at=NOW() WHERE id=$1 AND event_id=$2")
+        .bind(batch_id).bind(event_id).execute(state.db.pool()).await?;
+    Ok(Json(json!({ "success": true, "data": { "cancelled": result.rows_affected() } })))
 }

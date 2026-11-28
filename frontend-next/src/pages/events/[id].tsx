@@ -10,7 +10,7 @@ import {
 } from "lucide-react";
 import toast from "react-hot-toast";
 import api from "@/lib/api";
-import { Card, Badge, Button, StatCard, Modal, Input, Select } from "@/components/ui";
+import { Card, Badge, Button, StatCard, Modal, Input, Select, Textarea } from "@/components/ui";
 import ArrivalMessagesEditor from "@/components/events/ArrivalMessagesEditor";
 import EventSettingsEditor from "@/components/events/EventSettingsEditor";
 import CorporateTab from "@/components/events/CorporateTab";
@@ -858,6 +858,13 @@ function BroadcastTab({ eventId }: { eventId: string }) {
   );
 }
 
+const CARD_BATCH_VARIABLES = [
+  "{{guest_name}}",
+  "{{event_title}}",
+  "{{entry_code}}",
+  "{{check_in_link}}",
+];
+
 // Check-in card delivery: issues the card when eligible, then tries
 // WhatsApp -> Email -> SMS (feature phones receive SMS only).
 function useSendCheckinMutations(eventId: string) {
@@ -932,6 +939,10 @@ function MichangoTab({ eventId }: { eventId: string }) {
   const [cardGuest, setCardGuest] = useState<any | null>(null);
   const [cardQrUrl, setCardQrUrl] = useState<string | null>(null);
   const [issuedCard, setIssuedCard] = useState<any | null>(null);
+  const [selectedCardGuestIds, setSelectedCardGuestIds] = useState<string[]>([]);
+  const [cardBatchOpen, setCardBatchOpen] = useState(false);
+  const [cardBatchChannel, setCardBatchChannel] = useState("auto");
+  const [cardBatchMessage, setCardBatchMessage] = useState("");
   const { sendCheckinMutation } = useSendCheckinMutations(eventId);
 
   const CATEGORY_PLEDGE_DEFAULTS: Record<string, number> = {
@@ -1052,6 +1063,23 @@ function MichangoTab({ eventId }: { eventId: string }) {
     onError: (e: any) => toast.error(e?.response?.data?.error?.message ?? "Card action failed"),
   });
 
+  const cardBatchMutation = useMutation({
+    mutationFn: (payload: { guest_ids: string[]; channel: string; message?: string }) =>
+      api.post(`/events/${eventId}/card-batches`, payload),
+    onSuccess: (r: any) => {
+      qc.invalidateQueries({ queryKey: ["card-batches", eventId] });
+      qc.invalidateQueries({ queryKey: ["message-history", eventId] });
+      qc.invalidateQueries({ queryKey: ["guests-for-pledge", eventId] });
+      qc.invalidateQueries({ queryKey: ["michango", eventId] });
+      const result = r?.data?.data ?? {};
+      toast.success(`Cards sent to ${result.sent ?? 0} guest(s)${result.failed ? `, ${result.failed} failed` : ""}`);
+      setCardBatchOpen(false);
+      setSelectedCardGuestIds([]);
+      setCardBatchMessage("");
+    },
+    onError: (e: any) => toast.error(e?.response?.data?.error?.message ?? e?.message ?? "Failed to send card batch"),
+  });
+
   const sendGuestInvitationMutation = useMutation({
     mutationFn: ({ guestId, channel }: { guestId: string; channel: string }) =>
       api.post(`/events/${eventId}/invitations/send`, { guest_ids: [guestId], channel }),
@@ -1110,6 +1138,18 @@ function MichangoTab({ eventId }: { eventId: string }) {
     setPledgeNotes("");
     setIsPledgeExempt(false);
   };
+
+  const toggleCardGuest = (guestId: string) => {
+    setSelectedCardGuestIds((prev) =>
+      prev.includes(guestId) ? prev.filter((id) => id !== guestId) : [...prev, guestId]
+    );
+  };
+
+  const selectedCardGuestNames = selectedCardGuestIds.map((guestId) =>
+    pledges.find((p: any) => p.guest_id === guestId)?.guest_name
+      ?? guests.find((g: any) => g.id === guestId)?.full_name
+      ?? guestId
+  );
 
   const handleGuestToggle = (guestId: string) => {
     const next = selectedPledgeGuestIds.includes(guestId)
@@ -1268,6 +1308,14 @@ function MichangoTab({ eventId }: { eventId: string }) {
           <Button size="sm" variant="outline" onClick={openBulkPay}>
             <Banknote className="mr-2 h-4 w-4" /> Bulk record payments
           </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={selectedCardGuestIds.length === 0}
+            onClick={() => setCardBatchOpen(true)}
+          >
+            <Send className="mr-2 h-4 w-4" /> Send cards to selected ({selectedCardGuestIds.length})
+          </Button>
         </div>
       </Card>
 
@@ -1295,7 +1343,24 @@ function MichangoTab({ eventId }: { eventId: string }) {
         </Card>
       )}
 
-      <Card title={`Active Pledges (${pledges.length})`}>
+      <Card
+        title={`Active Pledges (${pledges.length})`}
+        action={
+          <div className="flex gap-2">
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => setSelectedCardGuestIds(pledges.map((p: any) => p.guest_id))}
+              disabled={pledges.length === 0}
+            >
+              Select all
+            </Button>
+            <Button size="sm" variant="ghost" onClick={() => setSelectedCardGuestIds([])} disabled={selectedCardGuestIds.length === 0}>
+              Clear selection
+            </Button>
+          </div>
+        }
+      >
         {isLoading ? (
           <p className="py-8 text-center text-sm text-slate-500">Loading pledges...</p>
         ) : pledges.length === 0 ? (
@@ -1315,12 +1380,21 @@ function MichangoTab({ eventId }: { eventId: string }) {
               return (
                 <div key={p.id} className="rounded-lg border border-slate-200 p-4">
                   <div className="mb-2 flex items-start justify-between gap-4">
-                    <div>
-                      <p className="font-semibold text-slate-900 break-words">{p.guest_name}</p>
-                      <p className="text-sm text-slate-600 break-words">
-                        Pledged: {formatTsh(pledgedAmount)}
-                        {p.payment_deadline && ` · Due ${formatDate(p.payment_deadline)}`}
-                      </p>
+                    <div className="flex min-w-0 items-start gap-3">
+                      <input
+                        type="checkbox"
+                        checked={selectedCardGuestIds.includes(p.guest_id)}
+                        onChange={() => toggleCardGuest(p.guest_id)}
+                        aria-label={`Select ${p.guest_name ?? "guest"} for card batch`}
+                        className="mt-1 h-4 w-4 flex-shrink-0 rounded accent-gold-500"
+                      />
+                      <div className="min-w-0">
+                        <p className="font-semibold text-slate-900 break-words">{p.guest_name}</p>
+                        <p className="text-sm text-slate-600 break-words">
+                          Pledged: {formatTsh(pledgedAmount)}
+                          {p.payment_deadline && ` · Due ${formatDate(p.payment_deadline)}`}
+                        </p>
+                      </div>
                     </div>
                     <div className="flex gap-2">
                       {paymentStatus !== "paid" && (
@@ -1690,6 +1764,71 @@ function MichangoTab({ eventId }: { eventId: string }) {
             </div>
           </div>
         )}
+      </Modal>
+
+      <Modal isOpen={cardBatchOpen} onClose={() => setCardBatchOpen(false)} title="Send check-in cards" size="md">
+        <div className="space-y-4">
+          <Select
+            label="Channel"
+            value={cardBatchChannel}
+            onChange={(e) => setCardBatchChannel(e.target.value)}
+          >
+            <option value="auto">Auto (best available)</option>
+            <option value="sms">SMS</option>
+            <option value="whatsapp">WhatsApp</option>
+            <option value="email">Email</option>
+          </Select>
+          <div>
+            <Textarea
+              label="Message (optional)"
+              rows={4}
+              value={cardBatchMessage}
+              onChange={(e) => setCardBatchMessage(e.target.value)}
+              placeholder="You're invited! Use {{entry_code}} to check in at {{event_title}}."
+            />
+            <p className="mt-2 text-xs font-medium text-slate-500">Insert a variable:</p>
+            <div className="mt-1 flex flex-wrap gap-1.5">
+              {CARD_BATCH_VARIABLES.map((variable) => (
+                <button
+                  key={variable}
+                  type="button"
+                  onClick={() => setCardBatchMessage((prev) => `${prev}${prev && !prev.endsWith(" ") ? " " : ""}${variable}`)}
+                  className="rounded-md border border-slate-200 bg-slate-50 px-2 py-1 font-mono text-[11px] text-slate-600 hover:bg-gold-50 hover:text-gold-700"
+                >
+                  {variable}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div>
+            <p className="mb-2 text-sm font-medium text-slate-700">
+              Selected guests ({selectedCardGuestIds.length})
+            </p>
+            <div className="max-h-40 divide-y divide-slate-100 overflow-y-auto rounded-lg border border-slate-200">
+              {selectedCardGuestNames.length === 0 ? (
+                <p className="p-3 text-sm text-slate-500">No guests selected.</p>
+              ) : selectedCardGuestNames.map((name, index) => (
+                <p key={selectedCardGuestIds[index]} className="break-words px-3 py-2 text-sm text-slate-700">
+                  {name}
+                </p>
+              ))}
+            </div>
+          </div>
+          <div className="flex justify-end gap-2">
+            <Button variant="ghost" onClick={() => setCardBatchOpen(false)}>Cancel</Button>
+            <Button
+              onClick={() => cardBatchMutation.mutate({
+                guest_ids: selectedCardGuestIds,
+                channel: cardBatchChannel,
+                message: cardBatchMessage.trim() || undefined,
+              })}
+              isLoading={cardBatchMutation.isPending}
+              disabled={selectedCardGuestIds.length === 0}
+            >
+              <Send className="mr-1.5 h-4 w-4" /> Send cards
+            </Button>
+          </div>
+        </div>
       </Modal>
 
       <Modal isOpen={!!issuedCard} onClose={() => setIssuedCard(null)} title="Check-in card issued" size="md">
