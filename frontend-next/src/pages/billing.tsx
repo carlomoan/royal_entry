@@ -47,11 +47,16 @@ export default function BillingPage() {
 
   const { data: invoices = [], isLoading: invLoading } = useQuery({
     queryKey: ["billing-invoices"],
-    queryFn: async () => (await api.get("/billing/invoices")).data.data,
+    queryFn: async () => {
+      const payload = (await api.get("/billing/invoices")).data.data;
+      // The API returns { invoices: [...], outstanding_tsh } — older builds
+      // assumed a bare array, which crashed with "filter is not a function".
+      return Array.isArray(payload) ? payload : (payload?.invoices ?? []);
+    },
   });
 
   /* Outstanding = sum of open + overdue invoices (computed from DB rows) */
-  const list = (invoices ?? []) as any[];
+  const list = (Array.isArray(invoices) ? invoices : []) as any[];
   const outstanding = list
     .filter((i) => i.status === "open" || i.status === "overdue")
     .reduce((sum, i) => sum + (i.amount_tsh ?? 0), 0);

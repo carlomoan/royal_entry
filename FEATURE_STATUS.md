@@ -263,6 +263,14 @@
 - ✅ Email and WhatsApp check-in delivery attach the SAME fully rendered card image (WhatsApp via NextSMS `header.image` with base64). Public PDF download uses the same rendered card.
 - ✅ Card Studio has a field-position designer: four draggable/resizable boxes, per-field colour and alignment controls, and a reset-to-Caritas-layout button.
 
+### Production error fixes (2026-11-28)
+- ✅ Billing page crash (`er.filter is not a function`) fixed: `/billing/invoices` returns `{invoices:[...], outstanding_tsh}`, but the page treated it as an array. It now normalizes both shapes.
+- ✅ Added `GET /settings/public` for non-sensitive settings (idle timeout etc.) available to any authenticated user, outside the platform-admin middleware. `IdleSessionTimeout` uses it instead of the admin-only `/settings/system`, removing the 403/XML error noise.
+
+### Complete event details (2026-11-28)
+- ✅ Event Overview now has an editable **Complete event details** form (title, description, date, time, venue, address, dress code, card theme, main characters, expected guests, RSVP deadline) with amber highlighting for missing fields and a completion counter. Live/completed events show a deactivate-first notice.
+- ✅ Removed the earlier colour-picker section from event settings — the requested detail was dress code, not colours.
+
 ### Settings, access & batch card delivery (2026-11-28)
 - ✅ Idle auto-logout minutes are configurable in Settings → Global Variables (`idle_timeout_minutes`), with env/default fallback and scanner exemption intact.
 - ✅ Billing is hidden from users without `payments:read` in both platform and account sidebars; the page itself shows an access-denied card for unauthorized users.

@@ -22,8 +22,8 @@ export default function IdleSessionTimeout() {
   const router = useRouter();
 
   const { data: settings } = useQuery({
-    queryKey: ["system-settings"],
-    queryFn: async () => (await api.get("/settings/system")).data.data,
+    queryKey: ["public-settings"],
+    queryFn: async () => (await api.get("/settings/public")).data.data,
     enabled: isAuthenticated,
   });
 

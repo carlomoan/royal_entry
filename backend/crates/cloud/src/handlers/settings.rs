@@ -607,3 +607,23 @@ pub async fn test_channel(
     let ok = receipts.iter().any(|r| r.get("success").and_then(|v| v.as_bool()).unwrap_or(false));
     Ok(Json(json!({ "success": true, "data": { "delivered": ok, "receipts": receipts } })))
 }
+
+/// GET /api/v1/settings/public — non-sensitive settings any authenticated user
+/// may read (e.g. the idle timeout). Secrets are never included here.
+pub async fn get_public_settings(
+    State(state): State<Arc<AppState>>,
+    Extension(_claims): Extension<Claims>,
+) -> AppResult<Json<serde_json::Value>> {
+    let rows = sqlx::query_as::<_, (String, serde_json::Value)>(
+        "SELECT setting_key, setting_value FROM system_settings \
+         WHERE setting_key IN ('idle_timeout_minutes','app_name','support_email')",
+    )
+    .fetch_all(&*state.db.pool())
+    .await
+    .unwrap_or_default();
+    let mut map = serde_json::Map::new();
+    for (key, value) in rows {
+        map.insert(key, value);
+    }
+    Ok(Json(json!({ "success": true, "data": map })))
+}

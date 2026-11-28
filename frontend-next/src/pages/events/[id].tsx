@@ -13,6 +13,7 @@ import api from "@/lib/api";
 import { Card, Badge, Button, StatCard, Modal, Input, Select, Textarea } from "@/components/ui";
 import ArrivalMessagesEditor from "@/components/events/ArrivalMessagesEditor";
 import EventSettingsEditor from "@/components/events/EventSettingsEditor";
+import EventDetailsForm from "@/components/events/EventDetailsForm";
 import CorporateTab from "@/components/events/CorporateTab";
 import MessagesTab from "@/components/events/MessagesTab";
 import { DataTable, type ColumnDef } from "@/components/ui/DataTable";
@@ -296,6 +297,8 @@ export default function EventDetailPage() {
             </div>
           </Card>
         </div>
+
+          <EventDetailsForm eventId={id} />
 
           <Card title="Card Designs">
             <div className="space-y-4">

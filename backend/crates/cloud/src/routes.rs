@@ -883,6 +883,13 @@ pub fn create_router(state: Arc<AppState>) -> Router {
         .merge(platform_routes)
         .merge(platform_card_routes)
         .merge(settings_routes)
+        .merge(
+            Router::new()
+                .route(
+                    "/api/v1/settings/public",
+                    get(settings::get_public_settings),
+                ),
+        )
         .merge(rbac_routes)
         .merge(audit_routes)
         .merge(report_routes)

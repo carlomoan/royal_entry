@@ -226,53 +226,6 @@ export default function EventSettingsEditor({ eventId }: { eventId: string }) {
           </Select>
         </section>
 
-        {/* Event colours */}
-        <section className="space-y-3 border-t border-slate-100 pt-5">
-          <div>
-            <h4 className="text-sm font-bold text-navy-950">Event colours</h4>
-            <p className="mt-0.5 text-xs text-slate-500">
-              Brand colours used on invitations, check-in cards and gate screens.
-            </p>
-          </div>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <label className="flex items-center gap-3 rounded-lg border border-slate-200 p-3">
-              <input
-                type="color"
-                value={form.theme_color_primary}
-                onChange={(e) => set("theme_color_primary", e.target.value)}
-                aria-label="Primary colour"
-                className="h-9 w-12 cursor-pointer rounded border-0 bg-transparent p-0"
-              />
-              <span className="text-sm font-medium text-slate-700">Primary colour</span>
-              <span className="ml-auto font-mono text-xs text-slate-400">{form.theme_color_primary}</span>
-            </label>
-            <label className="flex items-center gap-3 rounded-lg border border-slate-200 p-3">
-              <input
-                type="color"
-                value={form.theme_color_secondary}
-                onChange={(e) => set("theme_color_secondary", e.target.value)}
-                aria-label="Secondary colour"
-                className="h-9 w-12 cursor-pointer rounded border-0 bg-transparent p-0"
-              />
-              <span className="text-sm font-medium text-slate-700">Secondary colour</span>
-              <span className="ml-auto font-mono text-xs text-slate-400">{form.theme_color_secondary}</span>
-            </label>
-          </div>
-          <div className="flex h-12 overflow-hidden rounded-lg border border-slate-200" aria-label="Event colour preview">
-            <div
-              className="flex flex-1 items-center px-3 text-xs font-semibold text-white"
-              style={{ backgroundColor: form.theme_color_primary }}
-            >
-              Primary
-            </div>
-            <div
-              className="flex flex-1 items-center px-3 text-xs font-semibold text-navy-950"
-              style={{ backgroundColor: form.theme_color_secondary }}
-            >
-              Secondary
-            </div>
-          </div>
-        </section>
 
         {/* Card issuing */}
         <section className="space-y-3 border-t border-slate-100 pt-5">
