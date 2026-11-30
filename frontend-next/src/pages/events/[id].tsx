@@ -6,7 +6,7 @@ import {
   ArrowLeft, ArrowUpRight, Banknote, Radio, ScanLine, Users, Zap, QrCode, FileText, Mail,
   UserPlus, Upload, Download, FileUp, Plus, Trash2, CheckSquare, Square, MoreVertical,
   MessageSquare, MessageCircle, Smartphone, Copy, ExternalLink, AlertCircle, Send, Bell, CheckCircle, Pencil,
-  Palette, LayoutDashboard, RefreshCw, Power, PowerOff, Info
+  Palette, LayoutDashboard, RefreshCw, Power, PowerOff, Info, ClipboardCheck, Ticket, DoorOpen, Bus
 } from "lucide-react";
 import toast from "react-hot-toast";
 import api from "@/lib/api";
@@ -16,8 +16,11 @@ import EventSettingsEditor from "@/components/events/EventSettingsEditor";
 import EventDetailsForm from "@/components/events/EventDetailsForm";
 import CorporateTab from "@/components/events/CorporateTab";
 import MessagesTab from "@/components/events/MessagesTab";
+import AttendanceReconciliation from "@/components/events/AttendanceReconciliation";
+import GatesZonesTab from "@/components/events/GatesZonesTab";
+import ViewerTransportTab from "@/components/events/ViewerTransportTab";
 import { DataTable, type ColumnDef } from "@/components/ui/DataTable";
-import { formatDate } from "@/lib/utils";
+import { formatDate, formatTZS } from "@/lib/utils";
 import { cn } from "@/lib/utils";
 
 const ROLE_LABELS: Record<string, string> = {
@@ -213,11 +216,15 @@ export default function EventDetailPage() {
         {[
           { key: "overview", label: "Overview", icon: Zap },
           { key: "guests", label: "Guests", icon: Users },
+          { key: "tickets", label: "Tickets", icon: Ticket },
           { key: "corporate", label: "Packages & Bookings", icon: LayoutDashboard },
           { key: "michango", label: "Michango", icon: Banknote },
           { key: "messages", label: "Messages", icon: MessageSquare },
           { key: "broadcast", label: "Broadcast", icon: Radio },
           { key: "staff", label: "Staff", icon: Users },
+          { key: "attendance", label: "Attendance", icon: ClipboardCheck },
+          { key: "gates-zones", label: "Gates & Zones", icon: DoorOpen },
+          { key: "viewer-transport", label: "Viewer & Transport", icon: Bus },
         ]
           .filter((tab) => tab.key !== "corporate" || event?.event_mode === "corporate")
           .map(({ key, label, icon: Icon }) => (
@@ -378,11 +385,15 @@ export default function EventDetailPage() {
       )}
 
       {activeTab === "guests" && <GuestsTab eventId={id} />}
+      {activeTab === "tickets" && <TicketsTab eventId={id} />}
       {activeTab === "staff" && <EventStaffTab eventId={id} />}
       {activeTab === "broadcast" && <BroadcastTab eventId={id} />}
       {activeTab === "michango" && <MichangoTab eventId={id} />}
       {activeTab === "messages" && <MessagesTab eventId={id} isDemo={!!event.is_demo} />}
       {activeTab === "corporate" && <CorporateTab eventId={id} />}
+      {activeTab === "attendance" && <AttendanceReconciliation eventId={id} />}
+      {activeTab === "gates-zones" && <GatesZonesTab eventId={id} />}
+      {activeTab === "viewer-transport" && <ViewerTransportTab eventId={id} />}
     </div>
   );
 }
@@ -1932,6 +1943,486 @@ function MichangoTab({ eventId }: { eventId: string }) {
 // ============================================================================
 // GUESTS TAB (WITH BULK ACTIONS)
 // ============================================================================
+// ============================================================================
+// TICKETS TAB
+// ============================================================================
+function TicketsTab({ eventId }: { eventId: string }) {
+  const router = useRouter();
+  const qc = useQueryClient();
+  const [createOpen, setCreateOpen] = useState(false);
+  const [saleOpen, setSaleOpen] = useState(false);
+  const [payTarget, setPayTarget] = useState<any | null>(null);
+
+  const invalidateTickets = () => {
+    qc.invalidateQueries({ queryKey: ["event-ticket-types", eventId] });
+    qc.invalidateQueries({ queryKey: ["event-ticket-orders", eventId] });
+    qc.invalidateQueries({ queryKey: ["event-tickets", eventId] });
+    qc.invalidateQueries({ queryKey: ["event-summary", eventId] });
+  };
+
+  const { data: ticketTypes = [], isLoading: typesLoading } = useQuery<any[]>({
+    queryKey: ["event-ticket-types", eventId],
+    queryFn: async () => (await api.get(`/events/${eventId}/ticket-types`)).data.data ?? [],
+  });
+
+  const { data: orders = [], isLoading: ordersLoading } = useQuery<any[]>({
+    queryKey: ["event-ticket-orders", eventId],
+    queryFn: async () =>
+      (await api.get(`/events/${eventId}/orders?order_type=ticket`)).data.data ?? [],
+  });
+
+  const { data: tickets = [], isLoading: ticketsLoading } = useQuery<any[]>({
+    queryKey: ["event-tickets", eventId],
+    queryFn: async () => (await api.get(`/events/${eventId}/tickets`)).data.data ?? [],
+  });
+
+  const createMutation = useMutation({
+    mutationFn: (payload: any) => api.post(`/events/${eventId}/ticket-types`, payload),
+    onSuccess: () => {
+      invalidateTickets();
+      setCreateOpen(false);
+      toast.success("Ticket type created");
+    },
+    onError: (e: any) =>
+      toast.error(e?.response?.data?.error?.message ?? "Failed to create ticket type"),
+  });
+
+  const saleMutation = useMutation({
+    mutationFn: (payload: any) => api.post(`/events/${eventId}/box-office/sale`, payload),
+    onSuccess: (r: any) => {
+      invalidateTickets();
+      setSaleOpen(false);
+      toast.success(`Sale recorded: ${r?.data?.data?.order_number ?? "order created"}`);
+    },
+    onError: (e: any) =>
+      toast.error(e?.response?.data?.error?.message ?? "Failed to record sale"),
+  });
+
+  const payMutation = useMutation({
+    mutationFn: ({ orderId, payload }: { orderId: string; payload: any }) =>
+      api.post(`/events/${eventId}/orders/${orderId}/pay`, payload),
+    onSuccess: () => {
+      invalidateTickets();
+      setPayTarget(null);
+      toast.success("Payment recorded");
+    },
+    onError: (e: any) =>
+      toast.error(e?.response?.data?.error?.message ?? "Failed to record payment"),
+  });
+
+  const cancelMutation = useMutation({
+    mutationFn: (orderId: string) => api.post(`/events/${eventId}/orders/${orderId}/cancel`),
+    onSuccess: () => {
+      invalidateTickets();
+      toast.success("Order cancelled");
+    },
+    onError: (e: any) =>
+      toast.error(e?.response?.data?.error?.message ?? "Failed to cancel order"),
+  });
+
+  const handleCreate = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const value = (name: string) =>
+      (form.elements.namedItem(name) as HTMLInputElement).value;
+    const iso = (name: string) => {
+      const raw = value(name);
+      return raw ? new Date(raw).toISOString() : undefined;
+    };
+    createMutation.mutate({
+      name: value("name").trim(),
+      description: value("description").trim() || undefined,
+      price_tsh: Number(value("price_tsh")),
+      quantity_total: Number(value("quantity_total")),
+      zone: value("zone").trim() || undefined,
+      sales_start: iso("sales_start"),
+      sales_end: iso("sales_end"),
+      is_active: (form.elements.namedItem("is_active") as HTMLInputElement).checked,
+    });
+  };
+
+  const handleSale = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const value = (name: string) =>
+      (form.elements.namedItem(name) as HTMLInputElement).value;
+    saleMutation.mutate({
+      ticket_type_id: value("ticket_type_id"),
+      quantity: Number(value("quantity")),
+      customer_name: value("customer_name").trim(),
+      customer_phone: value("customer_phone").trim(),
+      payment_method: (form.elements.namedItem("payment_method") as HTMLSelectElement).value,
+      payment_reference: value("payment_reference").trim() || undefined,
+    });
+  };
+
+  const handlePay = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!payTarget) return;
+    const form = event.currentTarget;
+    const value = (name: string) =>
+      (form.elements.namedItem(name) as HTMLInputElement).value;
+    payMutation.mutate({
+      orderId: payTarget.id,
+      payload: {
+        amount_tsh: Number(value("amount_tsh")),
+        payment_method: (form.elements.namedItem("payment_method") as HTMLSelectElement).value,
+        payment_reference: value("payment_reference").trim() || undefined,
+      },
+    });
+  };
+
+  const totalSold = ticketTypes.reduce((sum, type) => sum + (type.quantity_sold ?? 0), 0);
+  const totalRevenue = orders.reduce(
+    (sum, order) => sum + (order.amount_paid ?? 0),
+    0
+  );
+
+  return (
+    <div className="space-y-6">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        {[
+          { label: "Ticket types", value: ticketTypes.length },
+          { label: "Tickets sold", value: totalSold },
+          { label: "Ticket orders", value: orders.length },
+          { label: "Collected", value: formatTZS(totalRevenue) },
+        ].map((stat) => (
+          <div key={stat.label} className="rounded-xl border border-slate-200 bg-white p-4">
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+              {stat.label}
+            </p>
+            <p className="mt-1 text-lg font-black text-navy-950">{stat.value}</p>
+          </div>
+        ))}
+      </div>
+
+      <div className="flex flex-wrap justify-end gap-2">
+        <Button variant="outline" size="sm" onClick={() => router.push(`/tickets/${eventId}`)}>
+          <Ticket className="h-3.5 w-3.5" /> Public ticket page
+        </Button>
+        <Button variant="outline" size="sm" onClick={() => setSaleOpen(true)}>
+          <Banknote className="h-3.5 w-3.5" /> Box office sale
+        </Button>
+        <Button size="sm" onClick={() => setCreateOpen(true)}>
+          <Plus className="h-3.5 w-3.5" /> New ticket type
+        </Button>
+      </div>
+
+      <Card title="Ticket types">
+        {typesLoading ? (
+          <p className="py-4 text-sm text-slate-500">Loading…</p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b border-slate-200 text-left text-xs uppercase tracking-wide text-slate-400">
+                  <th className="px-3 py-2">Name</th>
+                  <th className="px-3 py-2">Zone</th>
+                  <th className="px-3 py-2">Price</th>
+                  <th className="px-3 py-2">Sold / Total</th>
+                  <th className="px-3 py-2">Status</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {ticketTypes.map((type) => (
+                  <tr key={type.id} className="hover:bg-slate-50">
+                    <td className="px-3 py-3">
+                      <p className="font-semibold text-slate-900">{type.name}</p>
+                      {type.description && (
+                        <p className="text-xs text-slate-500">{type.description}</p>
+                      )}
+                    </td>
+                    <td className="px-3 py-3 text-slate-600">{type.zone ?? "—"}</td>
+                    <td className="px-3 py-3 font-semibold text-slate-900">
+                      {formatTZS(type.price_tsh)}
+                    </td>
+                    <td className="px-3 py-3 text-slate-600">
+                      {type.quantity_sold} / {type.quantity_total}
+                    </td>
+                    <td className="px-3 py-3">
+                      <Badge
+                        label={type.is_active ? "active" : "inactive"}
+                        variant={type.is_active ? "green" : "slate"}
+                      />
+                    </td>
+                  </tr>
+                ))}
+                {ticketTypes.length === 0 && (
+                  <tr>
+                    <td colSpan={5} className="py-6 text-center text-slate-400">
+                      No ticket types yet. Create one to start selling tickets.
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Card>
+
+      <Card title="Ticket orders">
+        {ordersLoading ? (
+          <p className="py-4 text-sm text-slate-500">Loading…</p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b border-slate-200 text-left text-xs uppercase tracking-wide text-slate-400">
+                  <th className="px-3 py-2">Order</th>
+                  <th className="px-3 py-2">Customer</th>
+                  <th className="px-3 py-2">Amount</th>
+                  <th className="px-3 py-2">Paid</th>
+                  <th className="px-3 py-2">Status</th>
+                  <th className="px-3 py-2">Method</th>
+                  <th className="px-3 py-2">Date</th>
+                  <th className="px-3 py-2">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {orders.map((order) => {
+                  const remaining = Math.max(0, (order.amount_tsh ?? 0) - (order.amount_paid ?? 0));
+                  const canModify = order.status !== "paid" && order.status !== "cancelled";
+                  return (
+                    <tr key={order.id} className="hover:bg-slate-50">
+                      <td className="px-3 py-3 font-mono text-xs text-slate-700">
+                        {order.order_number}
+                      </td>
+                      <td className="px-3 py-3">
+                        <p className="font-medium text-slate-900">{order.customer_name}</p>
+                        <p className="text-xs text-slate-500">{order.customer_phone ?? "—"}</p>
+                      </td>
+                      <td className="px-3 py-3 font-semibold text-slate-900">
+                        {formatTZS(order.amount_tsh)}
+                      </td>
+                      <td className="px-3 py-3 text-slate-600">{formatTZS(order.amount_paid)}</td>
+                      <td className="px-3 py-3">
+                        <Badge label={order.status} />
+                      </td>
+                      <td className="px-3 py-3 text-slate-600">
+                        {order.payment_method ?? "—"}
+                      </td>
+                      <td className="px-3 py-3 text-xs text-slate-500">
+                        {formatDate(order.created_at)}
+                      </td>
+                      <td className="px-3 py-3">
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            disabled={!canModify || remaining <= 0}
+                            onClick={() => setPayTarget(order)}
+                            className="rounded p-1 text-emerald-600 hover:bg-emerald-50 disabled:opacity-30"
+                            title="Record payment"
+                          >
+                            <Banknote className="h-4 w-4" />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={!canModify}
+                            onClick={() => {
+                              if (window.confirm(`Cancel order ${order.order_number}?`)) {
+                                cancelMutation.mutate(order.id);
+                              }
+                            }}
+                            className="rounded p-1 text-rose-600 hover:bg-rose-50 disabled:opacity-30"
+                            title="Cancel order"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+                {orders.length === 0 && (
+                  <tr>
+                    <td colSpan={8} className="py-6 text-center text-slate-400">
+                      No ticket orders yet.
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Card>
+
+      <Card title={`Tickets (${tickets.length})`}>
+        {ticketsLoading ? (
+          <p className="py-4 text-sm text-slate-500">Loading…</p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b border-slate-200 text-left text-xs uppercase tracking-wide text-slate-400">
+                  <th className="px-3 py-2">Ticket number</th>
+                  <th className="px-3 py-2">Holder</th>
+                  <th className="px-3 py-2">Phone</th>
+                  <th className="px-3 py-2">Zone</th>
+                  <th className="px-3 py-2">Seat</th>
+                  <th className="px-3 py-2">Status</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {tickets.map((ticket) => (
+                  <tr key={ticket.id} className="hover:bg-slate-50">
+                    <td className="px-3 py-3 font-mono text-xs text-slate-700">
+                      {ticket.ticket_number}
+                    </td>
+                    <td className="px-3 py-3 font-medium text-slate-900">
+                      {ticket.holder_name ?? "—"}
+                    </td>
+                    <td className="px-3 py-3 text-slate-600">{ticket.holder_phone ?? "—"}</td>
+                    <td className="px-3 py-3 text-slate-600">{ticket.zone ?? "—"}</td>
+                    <td className="px-3 py-3 text-slate-600">{ticket.seat_number ?? "—"}</td>
+                    <td className="px-3 py-3">
+                      <Badge label={ticket.status} />
+                    </td>
+                  </tr>
+                ))}
+                {tickets.length === 0 && (
+                  <tr>
+                    <td colSpan={6} className="py-6 text-center text-slate-400">
+                      No tickets issued yet.
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Card>
+
+      <Modal
+        isOpen={createOpen}
+        onClose={() => setCreateOpen(false)}
+        title="New ticket type"
+        size="md"
+      >
+        <form onSubmit={handleCreate} className="space-y-4">
+          <Input label="Name *" name="name" required placeholder="e.g. VIP" />
+          <Input label="Description" name="description" placeholder="Optional details" />
+          <div className="grid grid-cols-2 gap-4">
+            <Input label="Price (TZS) *" name="price_tsh" type="number" min="0" required />
+            <Input label="Quantity *" name="quantity_total" type="number" min="1" required />
+          </div>
+          <Input label="Zone" name="zone" placeholder="Optional zone / section" />
+          <div className="grid grid-cols-2 gap-4">
+            <Input label="Sales start" name="sales_start" type="datetime-local" />
+            <Input label="Sales end" name="sales_end" type="datetime-local" />
+          </div>
+          <label className="flex items-center gap-3">
+            <input
+              type="checkbox"
+              name="is_active"
+              defaultChecked
+              className="h-4 w-4 rounded accent-gold-500"
+            />
+            <span className="text-sm font-medium text-slate-700">Active (on sale)</span>
+          </label>
+          <div className="flex justify-end gap-2">
+            <Button variant="ghost" type="button" onClick={() => setCreateOpen(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" isLoading={createMutation.isPending}>
+              Create ticket type
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      <Modal isOpen={saleOpen} onClose={() => setSaleOpen(false)} title="Box office sale" size="md">
+        <form onSubmit={handleSale} className="space-y-4">
+          <Select label="Ticket type *" name="ticket_type_id" required defaultValue="">
+            <option value="" disabled>
+              Select a ticket type
+            </option>
+            {ticketTypes.map((type) => (
+              <option key={type.id} value={type.id}>
+                {type.name} — {formatTZS(type.price_tsh)}
+              </option>
+            ))}
+          </Select>
+          <Input label="Quantity *" name="quantity" type="number" min="1" defaultValue={1} required />
+          <div className="grid grid-cols-2 gap-4">
+            <Input label="Customer name *" name="customer_name" required />
+            <Input label="Customer phone *" name="customer_phone" type="tel" required />
+          </div>
+          <div className="grid grid-cols-2 gap-4">
+            <Select label="Payment method" name="payment_method" defaultValue="cash">
+              <option value="cash">Cash</option>
+              <option value="mpesa">M-Pesa</option>
+              <option value="airtel_money">Airtel Money</option>
+              <option value="tigo_pesa">Tigo Pesa</option>
+              <option value="card">Card</option>
+              <option value="bank_transfer">Bank transfer</option>
+            </Select>
+            <Input label="Payment reference" name="payment_reference" />
+          </div>
+          <div className="flex justify-end gap-2">
+            <Button variant="ghost" type="button" onClick={() => setSaleOpen(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" isLoading={saleMutation.isPending} disabled={ticketTypes.length === 0}>
+              Record sale
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      <Modal
+        isOpen={!!payTarget}
+        onClose={() => setPayTarget(null)}
+        title={`Record payment — ${payTarget?.order_number ?? ""}`}
+        size="sm"
+      >
+        {payTarget && (
+          <form onSubmit={handlePay} className="space-y-4">
+            <div className="rounded-lg bg-slate-50 p-3 text-sm">
+              <p className="text-slate-600">
+                Outstanding:{" "}
+                <strong className="text-navy-950">
+                  {formatTZS(
+                    Math.max(0, (payTarget.amount_tsh ?? 0) - (payTarget.amount_paid ?? 0))
+                  )}
+                </strong>
+              </p>
+            </div>
+            <Input
+              label="Amount (TZS) *"
+              name="amount_tsh"
+              type="number"
+              min="1"
+              max={Math.max(0, (payTarget.amount_tsh ?? 0) - (payTarget.amount_paid ?? 0))}
+              defaultValue={Math.max(0, (payTarget.amount_tsh ?? 0) - (payTarget.amount_paid ?? 0))}
+              required
+            />
+            <Select label="Payment method" name="payment_method" defaultValue="cash">
+              <option value="cash">Cash</option>
+              <option value="mpesa">M-Pesa</option>
+              <option value="airtel_money">Airtel Money</option>
+              <option value="tigo_pesa">Tigo Pesa</option>
+              <option value="card">Card</option>
+              <option value="bank_transfer">Bank transfer</option>
+            </Select>
+            <Input label="Payment reference" name="payment_reference" />
+            <div className="flex justify-end gap-2">
+              <Button variant="ghost" type="button" onClick={() => setPayTarget(null)}>
+                Cancel
+              </Button>
+              <Button type="submit" isLoading={payMutation.isPending}>
+                Record payment
+              </Button>
+            </div>
+          </form>
+        )}
+      </Modal>
+    </div>
+  );
+}
+
+// ============================================================================
+// GUESTS TAB
+// ============================================================================
 function GuestsTab({ eventId }: { eventId: string }) {
   const qc = useQueryClient();
   const { sendCheckinBulkMutation } = useSendCheckinMutations(eventId);
@@ -1946,6 +2437,7 @@ function GuestsTab({ eventId }: { eventId: string }) {
   const [pledgeChannel, setPledgeChannel] = useState<string>("whatsapp");
   const [search, setSearch] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("");
+  const [deviceTypeFilter, setDeviceTypeFilter] = useState("");
   const [pledgeFilter, setPledgeFilter] = useState("");
   const [editGuest, setEditGuest] = useState<any | null>(null);
 
@@ -1973,9 +2465,19 @@ function GuestsTab({ eventId }: { eventId: string }) {
 
   const visibleGuests = guestRows.filter((guest: any) => {
     const needle = search.trim().toLowerCase();
-    const matchesSearch = !needle || [guest.full_name, guest.phone, guest.email].some((value) => String(value ?? "").toLowerCase().includes(needle));
-    return matchesSearch && (!categoryFilter || guest.guest_category === categoryFilter) && (!pledgeFilter || guest.pledge?.payment_status === pledgeFilter);
+    const matchesSearch = !needle || [guest.full_name, guest.phone, guest.table_number, guest.email].some((value) => String(value ?? "").toLowerCase().includes(needle));
+    return matchesSearch
+      && (!categoryFilter || guest.guest_category === categoryFilter)
+      && (!deviceTypeFilter || guest.device_type === deviceTypeFilter)
+      && (!pledgeFilter || guest.pledge?.payment_status === pledgeFilter);
   });
+
+  const clearFilters = () => {
+    setSearch("");
+    setCategoryFilter("");
+    setDeviceTypeFilter("");
+    setPledgeFilter("");
+  };
 
   const sendInvitationsMutation = useMutation({
     mutationFn: async (payload: { guest_ids: string[]; channel?: string }) => {
@@ -2210,13 +2712,17 @@ function GuestsTab({ eventId }: { eventId: string }) {
           <span className="text-sm text-slate-600">Select all guests</span>
         </div>
         <div className="flex flex-wrap items-end gap-2">
-          <Input label="Search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Name, phone, email" />
+          <Input label="Search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Name, phone, table" />
           <Select label="Category" value={categoryFilter} onChange={(event) => setCategoryFilter(event.target.value)}>
             <option value="">All categories</option><option value="VIP">VIP</option><option value="Regular">Regular</option><option value="Special Guest">Special guest</option><option value="Staff">Staff</option>
+          </Select>
+          <Select label="Device type" value={deviceTypeFilter} onChange={(event) => setDeviceTypeFilter(event.target.value)}>
+            <option value="">All devices</option><option value="smartphone">Smartphone</option><option value="feature_phone">Feature phone</option>
           </Select>
           <Select label="Pledge status" value={pledgeFilter} onChange={(event) => setPledgeFilter(event.target.value)}>
             <option value="">All pledge statuses</option><option value="paid">Paid in full</option><option value="partial">Partial</option><option value="pending">Unpaid</option><option value="overdue">Overdue</option>
           </Select>
+          <Button variant="ghost" size="sm" onClick={clearFilters}>Clear filters</Button>
           <Button variant="outline" size="sm" onClick={downloadTemplate}><Download className="h-3.5 w-3.5" /> CSV template</Button>
           <Button variant="outline" size="sm" onClick={() => setImportOpen(true)}><Upload className="h-3.5 w-3.5" /> Import CSV</Button>
           <Button size="sm" onClick={() => setAddOpen(true)}><UserPlus className="h-3.5 w-3.5" /> Add guest</Button>
@@ -2227,6 +2733,9 @@ function GuestsTab({ eventId }: { eventId: string }) {
         <p className="py-6 text-sm text-slate-500">Loading…</p>
       ) : (
         <div className="overflow-x-auto">
+          <p className="pb-2 text-xs font-semibold text-slate-500">
+            {visibleGuests.length} of {guests.length} guests
+          </p>
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-slate-200">

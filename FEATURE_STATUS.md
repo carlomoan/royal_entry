@@ -263,6 +263,32 @@
 - ✅ Email and WhatsApp check-in delivery attach the SAME fully rendered card image (WhatsApp via NextSMS `header.image` with base64). Public PDF download uses the same rendered card.
 - ✅ Card Studio has a field-position designer: four draggable/resizable boxes, per-field colour and alignment controls, and a reset-to-Caritas-layout button.
 
+### Viewer passes & transport pilot (2026-11-30)
+- ✅ Viewer passes with stream access codes, device limits enforced at activation, public purchase `/watch/{event}` and redemption `/watch/{event}/access` pages, and admin list/revoke.
+- ✅ Transport pilot: a trip is an event with seat inventory, seat generation, seat sale through the unified order layer, boarding scans (seat number or ticket code), and a passenger manifest with boarded time and gate. Admin **Viewer & Transport** tab.
+- ✅ Verified: pass creation, 2 device activations then limit rejection, trip creation, 5 seats, seat sale, boarding and manifest all returned expected results.
+
+### Gates, zones, edge hub, registration & badges (2026-11-30)
+- ✅ Event gates with zone, capacity and live occupancy; gate/zone CRUD and near-capacity warnings.
+- ✅ Edge hub sync: `POST /events/{eid}/edge/sync` replays offline scans idempotently by `client_scan_id`; `GET /edge/used-tickets` lets scanners reject forwarded QR codes locally. Kiosk has a gate selector, occupancy display, used-ticket warning and sync panel.
+- ✅ Public registration form `/register/{event}`; admin review approves/rejects and auto-creates a numbered badge. Badge list in the Gates & Zones tab.
+- ✅ Staff can be assigned to a gate and zone via `POST /events/{eid}/staff/{uid}/zone`.
+- ✅ Verified: gate create/list, edge sync (1 accepted, retry 1 duplicate), used tickets, registration submit, review and badge creation all returned 200.
+
+### Unified orders, tickets & kiosk (2026-11-30)
+- ✅ One `orders` / `order_items` / `payments` layer for pledges, invoices, bookings and tickets, with list filters, pay, cancel and mobile-money reconciliation (`payment_reconciliations`).
+- ✅ Ticket types with inventory, 5-minute holds (`ticket_holds`), public sales page `/tickets/{event}` with countdown and checkout, and an authenticated box-office sale flow. Tickets are issued per quantity with unique numbers.
+- ✅ Event detail **Tickets** tab (types, box office, orders, tickets) and enhanced GuestsTab search/filters (name/phone/table, category, device type).
+- ✅ Mobile **kiosk/POS mode** at `/events/{id}/kiosk`: camera + manual scan, OTP flow, guest search, live stats, gate headcount clicker, walk-ins and offline queue.
+- ✅ Verified: ticket type, hold, checkout (2 tickets), orders, tickets, box office and reconciliation all returned 200.
+
+### Attendance reconciliation core (2026-11-30)
+- ✅ Every entry scan now records `attendance_source` (scanned_qr_online/offline, otp, code, manual_override, paper_list, bulk_import) and `trust_level` (verified/reconciled/unverified), plus arrival time and gate.
+- ✅ Bulk attendance import by pasted rows matched on phone/name, with an unmatched queue, resolve action and whole-batch undo.
+- ✅ Walk-in records, per-gate headcount clicker with scan-gap flagging, and close-event sign-off that freezes attendance.
+- ✅ `GET /events/{eid}/attendance/report` separates verified from reconciled attendance and shows headcount gaps. New **Attendance** tab in event detail.
+- ✅ Verified: import (1 matched / 1 unmatched), report (7 verified / 1 reconciled), batches, unmatched queue, walk-in, headcount and close all returned 200.
+
 ### Production error fixes (2026-11-28)
 - ✅ Billing page crash (`er.filter is not a function`) fixed: `/billing/invoices` returns `{invoices:[...], outstanding_tsh}`, but the page treated it as an array. It now normalizes both shapes.
 - ✅ Added `GET /settings/public` for non-sensitive settings (idle timeout etc.) available to any authenticated user, outside the platform-admin middleware. `IdleSessionTimeout` uses it instead of the admin-only `/settings/system`, removing the 403/XML error noise.

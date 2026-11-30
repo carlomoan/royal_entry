@@ -55,7 +55,10 @@ export default function App({ Component, pageProps }: AppProps) {
     router.pathname.startsWith("/i/") ||
     router.pathname.startsWith("/g/") ||
     router.pathname.startsWith("/w/") ||
-    router.pathname.startsWith("/b/");
+    router.pathname.startsWith("/watch/") ||
+    router.pathname.startsWith("/b/") ||
+    router.pathname.startsWith("/tickets/") ||
+    router.pathname.startsWith("/register/");
 
   return (
     <AppErrorBoundary>

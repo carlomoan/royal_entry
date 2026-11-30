@@ -618,9 +618,9 @@ async fn perform_check_in(
         r#"
         INSERT INTO entry_scans (
             id, event_id, guest_id, invitation_id, scanned_by_user_id,
-            scanned_at, scan_source, notes, gate
+            scanned_at, scan_source, notes, gate, attendance_source, trust_level
         )
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
         "#,
     )
     .bind(Uuid::new_v4())
@@ -632,6 +632,14 @@ async fn perform_check_in(
     .bind(scan_source)
     .bind(notes)
     .bind(gate)
+    .bind(match scan_source {
+        s if s.contains("offline") => "scanned_qr_offline",
+        "otp" => "otp",
+        "override" => "manual_override",
+        "code" => "code",
+        _ => "scanned_qr_online",
+    })
+    .bind(if scan_source == "override" { "unverified" } else { "verified" })
     .execute(state.db.pool())
     .await?;
 

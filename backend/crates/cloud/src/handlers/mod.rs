@@ -2,6 +2,7 @@
 // FILE: crates/cloud/src/handlers/mod.rs
 // ==============================================================================
 pub mod arrival;
+pub mod attendance;
 pub mod audit;
 pub mod auth;
 pub mod card_issuing;
@@ -12,11 +13,13 @@ pub mod corporate;
 pub mod document_templates;
 pub mod event;
 pub mod event_assignment;
+pub mod gates;
 pub mod guest;
 pub mod invitations;
 pub mod messages;
 pub mod michango;
 pub mod notifications;
+pub mod orders;
 pub mod payment;
 pub mod platform;
 pub mod public_invitation;
@@ -27,5 +30,7 @@ pub mod scanner;
 pub mod settings;
 pub mod telegram;
 pub mod templates;
+pub mod transport;
 pub mod verify_token;
+pub mod viewer;
 pub mod webhooks;
