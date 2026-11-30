@@ -66,6 +66,7 @@ export function DataTable<T extends { id: string }>({
   const [sortDir, setSortDir] = useState<"asc" | "desc">(initialSortDir);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [page, setPage] = useState(1);
+  const [rowsPerPage, setRowsPerPage] = useState(pageSize);
 
   const filtered = useMemo(() => {
     let result = [...data];
@@ -99,9 +100,9 @@ export function DataTable<T extends { id: string }>({
     return result;
   }, [data, search, searchFields, filters, activeFilters, sortField, sortDir]);
 
-  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
+  const totalPages = Math.max(1, Math.ceil(filtered.length / rowsPerPage));
   const safePage = Math.min(page, totalPages);
-  const paged = filtered.slice((safePage - 1) * pageSize, safePage * pageSize);
+  const paged = filtered.slice((safePage - 1) * rowsPerPage, safePage * rowsPerPage);
 
   const toggleSelect = useCallback((id: string) => {
     setSelectedIds((prev) => {
@@ -132,6 +133,7 @@ export function DataTable<T extends { id: string }>({
     setSortDir("asc");
     setSelectedIds(new Set());
     setPage(1);
+    setRowsPerPage(pageSize);
   };
 
   return (
@@ -248,15 +250,30 @@ export function DataTable<T extends { id: string }>({
         </table>
       </div>
 
-      {filtered.length > pageSize && (
+      {filtered.length > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm shadow-sm">
-          <span className="text-slate-500">
-            Showing <span className="font-semibold text-slate-700">{(safePage - 1) * pageSize + 1}</span>–<span className="font-semibold text-slate-700">{Math.min(safePage * pageSize, filtered.length)}</span> of <span className="font-semibold text-slate-700">{filtered.length}</span>
-          </span>
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="text-slate-500">
+              Showing <span className="font-semibold text-slate-700">{(safePage - 1) * rowsPerPage + 1}</span>–<span className="font-semibold text-slate-700">{Math.min(safePage * rowsPerPage, filtered.length)}</span> of <span className="font-semibold text-slate-700">{filtered.length}</span>
+            </span>
+            <label className="flex items-center gap-1.5 text-slate-500">
+              Rows per page
+              <select
+                value={rowsPerPage}
+                onChange={(e) => { setRowsPerPage(Number(e.target.value)); setPage(1); }}
+                className="rounded-md border border-slate-300 bg-white px-2 py-1 text-xs font-semibold text-slate-700 outline-none focus:border-gold-500"
+                aria-label="Rows per page"
+              >
+                {[10, 20, 50, 100, 200].map((n) => <option key={n} value={n}>{n}</option>)}
+              </select>
+            </label>
+          </div>
           <div className="flex items-center gap-1.5">
+            <Button variant="outline" size="sm" disabled={safePage === 1} onClick={() => setPage(1)} aria-label="First page">«</Button>
             <Button variant="outline" size="sm" disabled={safePage === 1} onClick={() => setPage(safePage - 1)}><ChevronLeft className="h-4 w-4" /> Prev</Button>
             <span className="px-2 text-slate-600">Page {safePage} of {totalPages}</span>
             <Button variant="outline" size="sm" disabled={safePage === totalPages} onClick={() => setPage(safePage + 1)}>Next <ChevronRight className="h-4 w-4" /></Button>
+            <Button variant="outline" size="sm" disabled={safePage === totalPages} onClick={() => setPage(totalPages)} aria-label="Last page">»</Button>
           </div>
         </div>
       )}

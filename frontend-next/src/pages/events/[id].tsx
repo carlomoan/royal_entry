@@ -22,6 +22,7 @@ import ViewerTransportTab from "@/components/events/ViewerTransportTab";
 import { DataTable, type ColumnDef } from "@/components/ui/DataTable";
 import { formatDate, formatTZS } from "@/lib/utils";
 import { cn } from "@/lib/utils";
+import CollapsibleSection from "@/components/ui/CollapsibleSection";
 
 const ROLE_LABELS: Record<string, string> = {
   superadmin: "Super Admin", platform_admin: "Platform Admin", system_admin: "System Admin",
@@ -34,6 +35,7 @@ export default function EventDetailPage() {
   const id = router.query.id as string;
   const qc = useQueryClient();
   const [activeTab, setActiveTab] = useState("overview");
+  const [navCollapsed, setNavCollapsed] = useState(true);
 
   const { data: summary, isLoading } = useQuery({
     queryKey: ["event-summary", id],
@@ -211,52 +213,97 @@ export default function EventDetailPage() {
         </div>
       </div>
 
-      {/* Tabs */}
-      <div className="flex flex-wrap gap-2 rounded-xl border border-slate-200 bg-white p-2">
-        {[
-          { key: "overview", label: "Overview", icon: Zap },
-          { key: "guests", label: "Guests", icon: Users },
-          { key: "tickets", label: "Tickets", icon: Ticket },
-          { key: "corporate", label: "Packages & Bookings", icon: LayoutDashboard },
-          { key: "michango", label: "Michango", icon: Banknote },
-          { key: "messages", label: "Messages", icon: MessageSquare },
-          { key: "broadcast", label: "Broadcast", icon: Radio },
-          { key: "staff", label: "Staff", icon: Users },
-          { key: "attendance", label: "Attendance", icon: ClipboardCheck },
-          { key: "gates-zones", label: "Gates & Zones", icon: DoorOpen },
-          { key: "viewer-transport", label: "Viewer & Transport", icon: Bus },
-        ]
-          .filter((tab) => tab.key !== "corporate" || event?.event_mode === "corporate")
-          .map(({ key, label, icon: Icon }) => (
-          <button
-            key={key}
-            onClick={() => setActiveTab(key)}
-            className={`flex items-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold transition ${activeTab === key ? "bg-navy-950 text-white" : "text-slate-500 hover:bg-slate-50"
-              }`}
-          >
-            <Icon className="h-4 w-4" /> {label}
-          </button>
-        ))}
-        <span className="mx-1 hidden h-6 w-px self-center bg-slate-200 sm:block" aria-hidden="true" />
-        <button
-          onClick={() => router.push(`/events/${id}/whatsapp-preview`)}
-          className="flex items-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold text-gold-700 transition hover:bg-gold-50"
-        >
-          <MessageCircle className="h-4 w-4" /> WhatsApp preview
-        </button>
-        <button
-          onClick={() => router.push(`/events/${id}/gate-dashboard`)}
-          className="flex items-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold text-gold-700 transition hover:bg-gold-50"
-        >
-          <LayoutDashboard className="h-4 w-4" /> Gate dashboard
-        </button>
-        <button
-          onClick={() => router.push(`/events/${id}/scanner`)}
-          className="flex items-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold text-gold-700 transition hover:bg-gold-50"
-        >
-          <ScanLine className="h-4 w-4" /> Scanner
-        </button>
-      </div>
+      {/* Zenith-style workspace: grouped vertical nav + content */}
+      <div className={cn("grid gap-6", navCollapsed ? "lg:grid-cols-[64px_minmax(0,1fr)]" : "lg:grid-cols-[236px_minmax(0,1fr)]")}>
+        <aside className="h-fit rounded-xl border border-slate-200 bg-white p-2 shadow-sm lg:sticky lg:top-4">
+          <div className="mb-2 flex items-center justify-between gap-1 px-1">
+            {!navCollapsed && <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Event workspace</p>}
+            <button
+              type="button"
+              onClick={() => setNavCollapsed((v) => !v)}
+              title={navCollapsed ? "Expand navigation" : "Collapse navigation"}
+              className="ml-auto flex h-8 w-8 items-center justify-center rounded-md text-slate-500 transition hover:bg-slate-100 hover:text-navy-950"
+            >
+              <MoreVertical className="h-4 w-4" />
+            </button>
+          </div>
+          {[
+            {
+              title: "Overview",
+              items: [
+                { key: "overview", label: "Overview", icon: Zap },
+              ],
+            },
+            {
+              title: "People & access",
+              items: [
+                { key: "guests", label: "Guests", icon: Users },
+                { key: "attendance", label: "Attendance", icon: ClipboardCheck },
+                { key: "staff", label: "Staff", icon: Users },
+              ],
+            },
+            {
+              title: "Money & tickets",
+              items: [
+                { key: "michango", label: "Michango", icon: Banknote },
+                { key: "tickets", label: "Tickets", icon: Ticket },
+                ...(event?.event_mode === "corporate" ? [{ key: "corporate", label: "Packages & Bookings", icon: LayoutDashboard }] : []),
+              ],
+            },
+            {
+              title: "Gate operations",
+              items: [
+                { key: "gates-zones", label: "Gates & Zones", icon: DoorOpen },
+                { key: "viewer-transport", label: "Viewer & Transport", icon: Bus },
+              ],
+            },
+            {
+              title: "Communication",
+              items: [
+                { key: "messages", label: "Messages", icon: MessageSquare },
+                { key: "broadcast", label: "Broadcast", icon: Radio },
+              ],
+            },
+          ].map((group) => (
+            <div key={group.title} className="mb-4">
+              {!navCollapsed && <p className="px-2 pb-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400">{group.title}</p>}
+              <nav className="space-y-0.5">
+                {group.items.map(({ key, label, icon: Icon }) => (
+                  <button
+                    key={key}
+                    onClick={() => setActiveTab(key)}
+                    title={navCollapsed ? label : undefined}
+                    className={`flex w-full items-center gap-2.5 rounded-md px-2 py-2 text-left text-sm transition ${activeTab === key ? "bg-navy-950 font-semibold text-white shadow-sm" : "text-slate-600 hover:bg-slate-100 hover:text-navy-950"} ${navCollapsed ? "justify-center" : ""}`}
+                  >
+                    <Icon className="h-4 w-4 flex-shrink-0" /> {!navCollapsed && <span className="truncate">{label}</span>}
+                  </button>
+                ))}
+              </nav>
+            </div>
+          ))}
+          <div className="mt-2 border-t border-slate-100 pt-3">
+            {!navCollapsed && <p className="px-2 pb-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400">Quick actions</p>}
+            <nav className="space-y-0.5">
+              {[
+                { label: "WhatsApp preview", icon: MessageCircle, href: `/events/${id}/whatsapp-preview` },
+                { label: "Gate dashboard", icon: LayoutDashboard, href: `/events/${id}/gate-dashboard` },
+                { label: "Scanner", icon: ScanLine, href: `/events/${id}/scanner` },
+                { label: "Scanner kiosk", icon: QrCode, href: `/events/${id}/kiosk` },
+              ].map(({ label, icon: Icon, href }) => (
+                <button
+                  key={label}
+                  onClick={() => router.push(href)}
+                  title={navCollapsed ? label : undefined}
+                  className={`flex w-full items-center gap-2.5 rounded-md px-2 py-2 text-left text-sm text-gold-700 transition hover:bg-gold-50 ${navCollapsed ? "justify-center" : ""}`}
+                >
+                  <Icon className="h-4 w-4 flex-shrink-0" /> {!navCollapsed && <span className="truncate">{label}</span>}
+                </button>
+              ))}
+            </nav>
+          </div>
+        </aside>
+
+        <div className="min-w-0 space-y-6">
 
       {/* Content */}
       {activeTab === "overview" && (
@@ -305,8 +352,11 @@ export default function EventDetailPage() {
           </Card>
         </div>
 
-          <EventDetailsForm eventId={id} />
+          <CollapsibleSection title="Complete event details" subtitle="Fill in missing information used on cards and invitations" icon={<Pencil className="h-4 w-4" />}>
+            <EventDetailsForm eventId={id} />
+          </CollapsibleSection>
 
+          <CollapsibleSection title="Card designs" subtitle="Invitation and check-in templates for this event" icon={<Palette className="h-4 w-4" />}>
           <Card title="Card Designs">
             <div className="space-y-4">
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -377,10 +427,15 @@ export default function EventDetailPage() {
               )}
             </div>
           </Card>
+          </CollapsibleSection>
 
-          <ArrivalMessagesEditor eventId={id} />
+          <CollapsibleSection title="Arrival messages" subtitle="Messages shown to guests after they arrive" icon={<Bell className="h-4 w-4" />}>
+            <ArrivalMessagesEditor eventId={id} />
+          </CollapsibleSection>
 
-          <EventSettingsEditor eventId={id} />
+          <CollapsibleSection title="Event settings & pass security" subtitle="Mode, card policy, OTP, pledges and parking" icon={<Zap className="h-4 w-4" />}>
+            <EventSettingsEditor eventId={id} />
+          </CollapsibleSection>
         </>
       )}
 
@@ -394,6 +449,8 @@ export default function EventDetailPage() {
       {activeTab === "attendance" && <AttendanceReconciliation eventId={id} />}
       {activeTab === "gates-zones" && <GatesZonesTab eventId={id} />}
       {activeTab === "viewer-transport" && <ViewerTransportTab eventId={id} />}
+        </div>
+      </div>
     </div>
   );
 }
@@ -2439,7 +2496,9 @@ function GuestsTab({ eventId }: { eventId: string }) {
   const [categoryFilter, setCategoryFilter] = useState("");
   const [deviceTypeFilter, setDeviceTypeFilter] = useState("");
   const [pledgeFilter, setPledgeFilter] = useState("");
+  const [missingContactFilter, setMissingContactFilter] = useState(false);
   const [editGuest, setEditGuest] = useState<any | null>(null);
+  const [contactGuest, setContactGuest] = useState<any | null>(null);
 
   const { data: response, isLoading } = useQuery({
     queryKey: ["guests", eventId],
@@ -2463,13 +2522,17 @@ function GuestsTab({ eventId }: { eventId: string }) {
     pledge: pledgeResponse.find((pledge: any) => pledge.guest_id === guest.id),
   }));
 
+  const isMissingContact = (guest: any) => !String(guest?.phone ?? "").trim() && !String(guest?.email ?? "").trim();
+  const missingContactCount = guestRows.filter(isMissingContact).length;
+
   const visibleGuests = guestRows.filter((guest: any) => {
     const needle = search.trim().toLowerCase();
     const matchesSearch = !needle || [guest.full_name, guest.phone, guest.table_number, guest.email].some((value) => String(value ?? "").toLowerCase().includes(needle));
     return matchesSearch
       && (!categoryFilter || guest.guest_category === categoryFilter)
       && (!deviceTypeFilter || guest.device_type === deviceTypeFilter)
-      && (!pledgeFilter || guest.pledge?.payment_status === pledgeFilter);
+      && (!pledgeFilter || guest.pledge?.payment_status === pledgeFilter)
+      && (!missingContactFilter || isMissingContact(guest));
   });
 
   const clearFilters = () => {
@@ -2477,6 +2540,7 @@ function GuestsTab({ eventId }: { eventId: string }) {
     setCategoryFilter("");
     setDeviceTypeFilter("");
     setPledgeFilter("");
+    setMissingContactFilter(false);
   };
 
   const sendInvitationsMutation = useMutation({
@@ -2529,6 +2593,18 @@ function GuestsTab({ eventId }: { eventId: string }) {
     mutationFn: ({ guestId, payload }: { guestId: string; payload: any }) => api.put(`/events/${eventId}/guests/${guestId}`, payload),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ["guests", eventId] }); setEditGuest(null); toast.success("Guest updated"); },
     onError: (e: any) => toast.error(e?.response?.data?.error?.message ?? "Failed to update guest"),
+  });
+
+  const contactMutation = useMutation({
+    mutationFn: ({ guestId, payload }: { guestId: string; payload: any }) => api.put(`/events/${eventId}/guests/${guestId}`, payload),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["guests", eventId] });
+      qc.invalidateQueries({ queryKey: ["guests-for-pledge", eventId] });
+      qc.invalidateQueries({ queryKey: ["event-summary", eventId] });
+      setContactGuest(null);
+      toast.success("Contact details saved");
+    },
+    onError: (e: any) => toast.error(e?.response?.data?.error?.message ?? "Failed to save contact details"),
   });
 
   const deleteMutation = useMutation({
@@ -2647,12 +2723,28 @@ function GuestsTab({ eventId }: { eventId: string }) {
           <button onClick={() => { if (!g.invitation?.public_url) return toast.error("Generate an invitation link first"); navigator.clipboard.writeText(g.invitation.public_url).then(() => toast.success("Invitation link copied")); }} className="rounded p-1 text-slate-500 hover:bg-slate-100" title="Copy invitation link"><Copy className="h-4 w-4" /></button>
           <button onClick={() => handleBulkAction("send_reminder", g.id)} className="rounded p-1 text-gold-600 hover:bg-gold-50" title="Send reminder"><Bell className="h-4 w-4" /></button>
           <button onClick={() => handleBulkAction("send_invitation", g.id)} className="rounded p-1 text-sky-600 hover:bg-sky-50" title="Send invitation"><Send className="h-4 w-4" /></button>
+          {isMissingContact(g) && (
+            <button onClick={() => setContactGuest(g)} className="inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-semibold text-amber-700 hover:bg-amber-50" title="Add phone or email"><Smartphone className="h-3.5 w-3.5" /> Add contact</button>
+          )}
           <button onClick={() => setEditGuest(g)} className="rounded p-1 text-slate-500 hover:bg-slate-100" title="Edit guest"><Pencil className="h-4 w-4" /></button>
           <button onClick={() => { if (window.confirm(`Remove ${g.full_name}?`)) deleteMutation.mutate(g.id); }} className="rounded p-1 text-rose-600 hover:bg-rose-50" title="Remove guest"><Trash2 className="h-4 w-4" /></button>
         </div>
       )
     },
   ];
+
+  const handleSaveContact = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!contactGuest) return;
+    const form = event.currentTarget;
+    const phone = (form.elements.namedItem("phone") as HTMLInputElement).value.trim();
+    const email = (form.elements.namedItem("email") as HTMLInputElement).value.trim();
+    if (!phone && !email) {
+      toast.error("Add a phone number or email address");
+      return;
+    }
+    contactMutation.mutate({ guestId: contactGuest.id, payload: { phone, email: email || undefined } });
+  };
 
   const handleAddGuest = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -2722,6 +2814,10 @@ function GuestsTab({ eventId }: { eventId: string }) {
           <Select label="Pledge status" value={pledgeFilter} onChange={(event) => setPledgeFilter(event.target.value)}>
             <option value="">All pledge statuses</option><option value="paid">Paid in full</option><option value="partial">Partial</option><option value="pending">Unpaid</option><option value="overdue">Overdue</option>
           </Select>
+          <label className="flex min-h-[42px] cursor-pointer items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-600">
+            <input type="checkbox" checked={missingContactFilter} onChange={(event) => setMissingContactFilter(event.target.checked)} className="h-4 w-4 rounded accent-gold-500" />
+            Missing contact ({missingContactCount})
+          </label>
           <Button variant="ghost" size="sm" onClick={clearFilters}>Clear filters</Button>
           <Button variant="outline" size="sm" onClick={downloadTemplate}><Download className="h-3.5 w-3.5" /> CSV template</Button>
           <Button variant="outline" size="sm" onClick={() => setImportOpen(true)}><Upload className="h-3.5 w-3.5" /> Import CSV</Button>
@@ -2802,6 +2898,19 @@ function GuestsTab({ eventId }: { eventId: string }) {
         </form>}
       </Modal>
 
+      <Modal isOpen={!!contactGuest} onClose={() => setContactGuest(null)} title={`Add contact — ${contactGuest?.full_name ?? ""}`} size="sm">
+        {contactGuest && <form onSubmit={handleSaveContact} className="space-y-4">
+          <Input label="Full name" value={contactGuest.full_name ?? ""} readOnly />
+          <Input label="Phone" name="phone" type="tel" defaultValue={contactGuest.phone ?? ""} placeholder="+255700000000" autoFocus />
+          <Input label="Email" name="email" type="email" defaultValue={contactGuest.email ?? ""} placeholder="name@example.com" />
+          <p className="text-xs text-slate-500">Add a phone number or email address before sending invitations or gate codes.</p>
+          <div className="flex justify-end gap-2">
+            <Button variant="ghost" type="button" onClick={() => setContactGuest(null)}>Cancel</Button>
+            <Button type="submit" isLoading={contactMutation.isPending}>Save</Button>
+          </div>
+        </form>}
+      </Modal>
+
       <Modal isOpen={addOpen} onClose={() => setAddOpen(false)} title="Add Guest" size="lg">
         <form onSubmit={handleAddGuest} className="space-y-4">
           <div className="grid grid-cols-2 gap-4">
@@ -2853,7 +2962,7 @@ function GuestsTab({ eventId }: { eventId: string }) {
             <FileUp className="mt-0.5 h-4 w-4 flex-shrink-0" />
             <div>
               <p className="font-semibold">CSV format</p>
-              <p className="mt-0.5 text-xs">Required columns: <code>full_name</code>, <code>phone</code>. Optional: email, whatsapp_phone, device_type, table_number, guest_category, plus_one_allowed, contact_method.</p>
+              <p className="mt-0.5 text-xs">Required column: <code>full_name</code>. Optional: phone, email, whatsapp_phone, device_type, table_number, guest_category, plus_one_allowed, contact_method. Guests without phone or email are imported with a warning.</p>
               <p className="mt-1 text-xs">Phones are normalised automatically: <code>785023234</code>, <code>0785023234</code>, <code>065023234</code> and <code>+255785023234</code> all become <code>255…</code>.</p>
             </div>
           </div>
@@ -2872,13 +2981,14 @@ function GuestsTab({ eventId }: { eventId: string }) {
       <Modal isOpen={!!importReport} onClose={() => setImportReport(null)} title="CSV import report" size="lg">
         {importReport && (
           <div className="space-y-4">
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
               {[
                 { label: "Rows", value: importReport.total_rows ?? 0 },
                 { label: "Imported", value: importReport.imported ?? 0 },
                 { label: "Duplicates", value: importReport.duplicates ?? 0 },
                 { label: "Invalid", value: importReport.invalid_rows ?? 0 },
                 { label: "Failed", value: importReport.failed_rows ?? 0 },
+                { label: "Missing contact", value: importReport.missing_contact ?? 0 },
               ].map((s) => (
                 <div key={s.label} className="rounded-lg border border-slate-200 bg-slate-50 p-3">
                   <p className="text-xs font-medium uppercase text-slate-500">{s.label}</p>
@@ -2905,7 +3015,34 @@ function GuestsTab({ eventId }: { eventId: string }) {
                 </table>
               </div>
             ) : (
-              <p className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800">All rows imported successfully.</p>
+              <p className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800">
+                {(importReport.warnings ?? []).length > 0 ? "No failed rows." : "All rows imported successfully."}
+              </p>
+            )}
+            {(importReport.warnings ?? []).length > 0 && (
+              <div className="space-y-2">
+                <h3 className="text-sm font-semibold text-amber-800">
+                  Missing contact ({importReport.missing_contact ?? importReport.warnings.length})
+                </h3>
+                <p className="text-xs text-slate-600">These guests were imported. Add their phone or email before sending invitations or gate codes.</p>
+                <div className="overflow-x-auto rounded-lg border border-amber-200">
+                  <table className="w-full text-sm">
+                    <thead><tr className="border-b border-amber-200 bg-amber-50 text-left text-xs uppercase text-amber-800">
+                      <th className="px-3 py-2">Row</th><th className="px-3 py-2">Field</th><th className="px-3 py-2">Reason</th><th className="px-3 py-2">Raw data</th>
+                    </tr></thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {importReport.warnings.map((w: any, i: number) => (
+                        <tr key={i} className="align-top">
+                          <td className="px-3 py-2 font-mono">{w.row}</td>
+                          <td className="px-3 py-2 break-words">{w.field ?? "—"}</td>
+                          <td className="px-3 py-2 break-words text-amber-800">{w.message}</td>
+                          <td className="px-3 py-2 break-words font-mono text-xs text-slate-500">{w.raw}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
             )}
             <div className="flex justify-end gap-2">
               {(importReport.errors ?? []).length > 0 && (

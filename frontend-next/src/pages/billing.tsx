@@ -9,6 +9,7 @@ import toast from "react-hot-toast";
 import { useReactToPrint } from "react-to-print";
 import api from "@/lib/api";
 import { Card, Badge, Button, StatCard, Modal, Input } from "@/components/ui";
+import { DataTable, type ColumnDef } from "@/components/ui/DataTable";
 import { formatTZS, formatDate } from "@/lib/utils";
 import ReceiptDocument from "@/components/billing/ReceiptDocument";
 import { useAuth } from "@/lib/auth";
@@ -101,6 +102,60 @@ export default function BillingPage() {
   };
 
   const loading = subLoading || invLoading;
+
+  const invoiceColumns: ColumnDef<any>[] = [
+    { key: "invoice_number", label: "Invoice #", sortable: true, render: (inv) => <span className="font-mono text-xs font-semibold text-slate-900">{inv.invoice_number}</span> },
+    { key: "plan_name", label: "Plan", sortable: true, render: (inv) => <span className="text-slate-600">{inv.plan_name ?? "—"}</span> },
+    { key: "amount_tsh", label: "Amount", sortable: true, render: (inv) => <span className="font-semibold text-slate-900">{formatTZS(inv.amount_tsh)}</span> },
+    {
+      key: "tax_amount_tsh", label: "VAT", sortable: true,
+      render: (inv) => inv.tax_amount_tsh > 0 ? (
+        <span className="text-xs text-slate-600">
+          {formatTZS(inv.tax_amount_tsh)}
+          <span className="ml-1 text-[10px] text-slate-400">
+            {inv.tax_inclusive ? "incl." : "+"} {inv.tax_rate_percent ?? 0}%
+          </span>
+        </span>
+      ) : <span className="text-xs text-slate-300">—</span>,
+    },
+    { key: "status", label: "Status", sortable: true, render: (inv) => <Badge label={inv.status} variant={INVOICE_BADGE[inv.status] ?? "slate"} /> },
+    { key: "issued_at", label: "Issued", sortable: true, render: (inv) => <span className="text-xs text-slate-500">{fmtDateTime(inv.issued_at)}</span> },
+    { key: "due_at", label: "Due", sortable: true, render: (inv) => <span className="text-xs text-slate-500">{inv.due_at ? formatDate(inv.due_at) : "—"}</span> },
+    { key: "paid_at", label: "Paid", sortable: true, render: (inv) => <span className="text-xs text-slate-500">{inv.paid_at ? fmtDateTime(inv.paid_at) : "—"}</span> },
+    {
+      key: "actions", label: "",
+      render: (inv) => (
+        <div className="flex items-center justify-end gap-2">
+          <button
+            onClick={() => setViewInvoice(inv)}
+            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-semibold text-slate-600 transition hover:border-gold-300 hover:text-gold-700"
+          >
+            <Eye className="h-3.5 w-3.5" /> View
+          </button>
+          <button
+            onClick={() => downloadInvoicePdf(inv.id)}
+            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-semibold text-slate-600 transition hover:border-gold-300 hover:text-gold-700"
+          >
+            <FileDown className="h-3.5 w-3.5" /> PDF
+          </button>
+          {(inv.status === "open" || inv.status === "overdue") && (
+            <button
+              onClick={() => setPayInvoice(inv)}
+              className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 px-2.5 py-1 text-xs font-semibold text-emerald-700 transition hover:bg-emerald-50"
+            >
+              <Smartphone className="h-3.5 w-3.5" /> Pay with M-Pesa
+            </button>
+          )}
+        </div>
+      ),
+    },
+  ];
+
+  const invoiceFilters = [{
+    key: "status",
+    label: "Status",
+    options: Object.keys(INVOICE_BADGE).map((s) => ({ value: s, label: s.charAt(0).toUpperCase() + s.slice(1) })),
+  }];
 
   if (isAuthenticated && !can(user?.role, "payments:read")) {
     return (
@@ -216,68 +271,18 @@ export default function BillingPage() {
             <p className="font-medium text-slate-600">No invoices yet</p>
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b border-slate-200">
-                  {["Invoice #", "Plan", "Amount", "VAT", "Status", "Issued", "Due", "Paid", ""].map((h) => (
-                    <th key={h} className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-400">{h}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {list.map((inv) => (
-                  <tr key={inv.id} className="transition hover:bg-slate-50">
-                    <td className="px-4 py-3 font-mono text-xs font-semibold text-slate-900">{inv.invoice_number}</td>
-                    <td className="px-4 py-3 text-slate-600">{inv.plan_name ?? "—"}</td>
-                    <td className="px-4 py-3 font-semibold text-slate-900">{formatTZS(inv.amount_tsh)}</td>
-                    <td className="px-4 py-3">
-                      {inv.tax_amount_tsh > 0 ? (
-                        <span className="text-xs text-slate-600">
-                          {formatTZS(inv.tax_amount_tsh)}
-                          <span className="ml-1 text-[10px] text-slate-400">
-                            {inv.tax_inclusive ? "incl." : "+"} {inv.tax_rate_percent ?? 0}%
-                          </span>
-                        </span>
-                      ) : (
-                        <span className="text-xs text-slate-300">—</span>
-                      )}
-                    </td>
-                    <td className="px-4 py-3">
-                      <Badge label={inv.status} variant={INVOICE_BADGE[inv.status] ?? "slate"} />
-                    </td>
-                    <td className="px-4 py-3 text-xs text-slate-500">{fmtDateTime(inv.issued_at)}</td>
-                    <td className="px-4 py-3 text-xs text-slate-500">{inv.due_at ? formatDate(inv.due_at) : "—"}</td>
-                    <td className="px-4 py-3 text-xs text-slate-500">{inv.paid_at ? fmtDateTime(inv.paid_at) : "—"}</td>
-                    <td className="px-4 py-3 text-right">
-                      <div className="flex items-center justify-end gap-2">
-                        <button
-                          onClick={() => setViewInvoice(inv)}
-                          className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-semibold text-slate-600 transition hover:border-gold-300 hover:text-gold-700"
-                        >
-                          <Eye className="h-3.5 w-3.5" /> View
-                        </button>
-                        <button
-                          onClick={() => downloadInvoicePdf(inv.id)}
-                          className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-semibold text-slate-600 transition hover:border-gold-300 hover:text-gold-700"
-                        >
-                          <FileDown className="h-3.5 w-3.5" /> PDF
-                        </button>
-                        {(inv.status === "open" || inv.status === "overdue") && (
-                          <button
-                            onClick={() => setPayInvoice(inv)}
-                            className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 px-2.5 py-1 text-xs font-semibold text-emerald-700 transition hover:bg-emerald-50"
-                          >
-                            <Smartphone className="h-3.5 w-3.5" /> Pay with M-Pesa
-                          </button>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <DataTable
+            data={list}
+            columns={invoiceColumns}
+            showCheckboxes={false}
+            searchPlaceholder="Search invoices by number, plan or status..."
+            searchFields={["invoice_number", "plan_name", "status"]}
+            filters={invoiceFilters}
+            sortField="issued_at"
+            sortDir="desc"
+            pageSize={20}
+            emptyMessage="No invoices yet"
+          />
         )}
       </Card>
 

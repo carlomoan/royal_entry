@@ -6,7 +6,7 @@
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
-use validator::Validate;
+use validator::{Validate, ValidationError};
 
 /// Guest database model
 #[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow)]
@@ -120,13 +120,27 @@ pub fn normalize_phone(input: &str) -> String {
     digits
 }
 
+/// Phone is optional: guests without a phone or email can still be imported
+/// and completed later. A non-empty phone must have 9–15 digits.
+fn validate_optional_phone(phone: &str) -> Result<(), ValidationError> {
+    if phone.trim().is_empty() {
+        return Ok(());
+    }
+    let digits: String = phone.chars().filter(|c| c.is_ascii_digit()).collect();
+    if (9..=15).contains(&digits.len()) {
+        Ok(())
+    } else {
+        Err(ValidationError::new("invalid_phone"))
+    }
+}
+
 /// Create guest request
 #[derive(Debug, Clone, Serialize, Deserialize, Validate)]
 pub struct CreateGuestRequest {
     #[validate(length(min = 2, max = 255))]
     pub full_name: String,
 
-    #[validate(length(min = 10, max = 15, message = "Invalid phone number length"))]
+    #[validate(custom(function = "validate_optional_phone"))]
     pub phone: String,
 
     pub email: Option<String>,

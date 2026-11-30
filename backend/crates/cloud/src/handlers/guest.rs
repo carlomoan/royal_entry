@@ -123,13 +123,13 @@ pub async fn create_guest(
             .await?;
     }
 
-    // Check for duplicate phone in this event
-    let existing = GuestRepository::get_by_phone(
-        state.db.pool(),
-        event_id,
-        &payload.phone,
-    )
-    .await?;
+    // Check for duplicate phone in this event. An empty phone is not a
+    // unique identifier — many guests may have no contact details yet.
+    let existing = if payload.phone.trim().is_empty() {
+        None
+    } else {
+        GuestRepository::get_by_phone(state.db.pool(), event_id, &payload.phone).await?
+    };
 
     if existing.is_some() {
         return Err(AppError::Conflict(format!(
@@ -511,6 +511,7 @@ pub async fn import_guests_csv(
 
     let mut candidates: Vec<(usize, CreateGuestRequest)> = Vec::new();
     let mut errors: Vec<ImportRowError> = Vec::new();
+    let mut warnings: Vec<ImportRowError> = Vec::new();
     let mut seen: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
     let mut total_rows = 0usize;
     let mut invalid_rows = 0usize;
@@ -539,7 +540,7 @@ pub async fn import_guests_csv(
             errors.push(ImportRowError { row: total_rows, field: Some("full_name".into()), raw: raw.clone(), message: "Name is missing or too short".into() });
             row_ok = false;
         }
-        if phone.len() < 10 || phone.len() > 15 || !phone.chars().all(|c| c.is_ascii_digit()) {
+        if !phone.is_empty() && (phone.len() < 9 || phone.len() > 15 || !phone.chars().all(|c| c.is_ascii_digit())) {
             errors.push(ImportRowError { row: total_rows, field: Some("phone".into()), raw: raw.clone(), message: format!("Invalid phone '{}' — use 785023234, 0785023234, 065023234 or +255785023234", raw_phone) });
             row_ok = false;
         }
@@ -548,12 +549,27 @@ pub async fn import_guests_csv(
             continue;
         }
 
-        if let Some(first_row) = seen.get(&phone) {
-            errors.push(ImportRowError { row: total_rows, field: Some("phone".into()), raw: raw.clone(), message: format!("Duplicate phone in file — first seen on row {}", first_row) });
+        // Guests without a phone are still imported. Use a name-based key so
+        // duplicate rows are caught, and flag them for later completion.
+        let dedupe_key = if phone.is_empty() {
+            format!("name:{}", full_name.trim().to_ascii_lowercase())
+        } else {
+            phone.clone()
+        };
+        if let Some(first_row) = seen.get(&dedupe_key) {
+            errors.push(ImportRowError { row: total_rows, field: Some("phone".into()), raw: raw.clone(), message: format!("Duplicate guest in file — first seen on row {}", first_row) });
             invalid_rows += 1;
             continue;
         }
-        seen.insert(phone.clone(), total_rows);
+        seen.insert(dedupe_key, total_rows);
+        if phone.is_empty() {
+            warnings.push(ImportRowError {
+                row: total_rows,
+                field: Some("contact".into()),
+                raw: raw.clone(),
+                message: "Imported without a phone number — add contact details before sending invitations or gate codes".into(),
+            });
+        }
 
         let guest = CreateGuestRequest {
             full_name,
@@ -578,10 +594,12 @@ pub async fn import_guests_csv(
     let mut duplicates = 0usize;
     let mut failed_rows = 0usize;
     for (row, guest) in candidates {
-        if let Some(_existing) = GuestRepository::get_by_phone(state.db.pool(), event_id, &guest.phone).await? {
-            duplicates += 1;
-            errors.push(ImportRowError { row, field: Some("phone".into()), raw: guest.phone.clone(), message: "Phone already exists in this event".into() });
-            continue;
+        if !guest.phone.is_empty() {
+            if let Some(_existing) = GuestRepository::get_by_phone(state.db.pool(), event_id, &guest.phone).await? {
+                duplicates += 1;
+                errors.push(ImportRowError { row, field: Some("phone".into()), raw: guest.phone.clone(), message: "Phone already exists in this event".into() });
+                continue;
+            }
         }
         match GuestRepository::create(state.db.pool(), event_id, &guest).await {
             Ok(created) => {
@@ -604,6 +622,8 @@ pub async fn import_guests_csv(
             "invalid_rows": invalid_rows,
             "failed_rows": failed_rows,
             "skipped": duplicates + invalid_rows + failed_rows,
+            "missing_contact": warnings.len(),
+            "warnings": warnings,
             "errors": errors,
         }
     })))

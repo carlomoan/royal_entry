@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { CreditCard } from "lucide-react";
 import api from "@/lib/api";
 import { Card, Badge } from "@/components/ui";
+import { DataTable, type ColumnDef, type FilterOption } from "@/components/ui/DataTable";
 import { formatTZS, formatDate } from "@/lib/utils";
 
 export default function PlatformPaymentsPage() {
@@ -11,6 +12,28 @@ export default function PlatformPaymentsPage() {
     queryKey: ["platform-payments"],
     queryFn: async () => (await api.get("/payments")).data.data,
   });
+
+  const columns: ColumnDef<any>[] = [
+    { key: "payment_type", label: "Type", sortable: true, render: (p) => <span className="text-slate-700">{p.payment_type}</span> },
+    { key: "amount_tsh", label: "Amount", sortable: true, render: (p) => <span className="font-semibold text-slate-900">{formatTZS(p.amount_tsh)}</span> },
+    { key: "payment_method", label: "Method", sortable: true, render: (p) => <span className="text-slate-500">{p.payment_method}</span> },
+    { key: "payer_phone", label: "Payer", render: (p) => <span className="text-slate-500">{p.payer_phone ?? "—"}</span> },
+    { key: "status", label: "Status", sortable: true, render: (p) => <Badge label={p.status} /> },
+    { key: "created_at", label: "Date", sortable: true, render: (p) => <span className="text-xs text-slate-500">{formatDate(p.created_at)}</span> },
+  ];
+
+  const filters: FilterOption[] = [
+    {
+      key: "status",
+      label: "Status",
+      options: ["completed", "pending", "failed", "cancelled"].map((s) => ({ value: s, label: s.charAt(0).toUpperCase() + s.slice(1) })),
+    },
+    {
+      key: "payment_method",
+      label: "Method",
+      options: Array.from(new Set(payments.map((p: any) => p.payment_method).filter(Boolean))).map((m: any) => ({ value: String(m), label: String(m) })),
+    },
+  ];
 
   return (
     <div className="space-y-6">
@@ -25,27 +48,17 @@ export default function PlatformPaymentsPage() {
         <Card><div className="py-12 text-center"><CreditCard className="mx-auto mb-3 h-10 w-10 text-slate-200" /><p className="font-medium text-slate-600">No payments yet</p></div></Card>
       ) : (
         <Card title="Transactions">
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead><tr className="border-b border-slate-200">
-                {["Type", "Amount", "Method", "Payer", "Status", "Date"].map((h) => (
-                  <th key={h} className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-400">{h}</th>
-                ))}
-              </tr></thead>
-              <tbody className="divide-y divide-slate-100">
-                {payments.map((p: any) => (
-                  <tr key={p.id} className="transition hover:bg-slate-50">
-                    <td className="px-4 py-3 text-slate-700">{p.payment_type}</td>
-                    <td className="px-4 py-3 font-semibold text-slate-900">{formatTZS(p.amount_tsh)}</td>
-                    <td className="px-4 py-3 text-slate-500">{p.payment_method}</td>
-                    <td className="px-4 py-3 text-slate-500">{p.payer_phone ?? "—"}</td>
-                    <td className="px-4 py-3"><Badge label={p.status} /></td>
-                    <td className="px-4 py-3 text-xs text-slate-500">{formatDate(p.created_at)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <DataTable
+            data={payments}
+            columns={columns}
+            searchPlaceholder="Search payments..."
+            searchFields={["payment_type", "payment_method", "payer_phone", "status"]}
+            filters={filters}
+            sortField="created_at"
+            sortDir="desc"
+            showCheckboxes={false}
+            emptyMessage="No payments match the current filters"
+          />
         </Card>
       )}
     </div>

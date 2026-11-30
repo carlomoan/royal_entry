@@ -5,6 +5,7 @@ import toast from "react-hot-toast";
 import { Copy, Edit2, Eye, MessageSquare, Plus, Trash2 } from "lucide-react";
 import api from "@/lib/api";
 import { Badge, Button, Card, Input, Modal, Textarea } from "@/components/ui";
+import { DataTable, type ColumnDef } from "@/components/ui/DataTable";
 
 interface SmsTemplate {
   id: string | number;
@@ -98,6 +99,10 @@ export default function SmsTemplatesPage() {
   });
 
   const templates = (data ?? []).filter((t) => t.channel_kind === "sms");
+  const templateRows = templates.map((t) => ({
+    ...t,
+    template_type: SPECIAL_NAMES.includes(t.name) ? "special" : "custom",
+  }));
   const info = smsInfo(body);
 
   const saveMutation = useMutation({
@@ -196,6 +201,52 @@ export default function SmsTemplatesPage() {
     />
   );
 
+  const columns: ColumnDef<any>[] = [
+    {
+      key: "name", label: "Name", sortable: true,
+      render: (t) => (
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="break-words">{t.name}</span>
+          {SPECIAL_NAMES.includes(t.name) && <Badge label="Built-in override" variant="gold" />}
+        </div>
+      ),
+    },
+    {
+      key: "body", label: "Body",
+      render: (t) => (
+        <div className="max-w-md whitespace-pre-wrap break-words font-mono text-xs text-slate-600">
+          {t.body || "—"}
+        </div>
+      ),
+    },
+    {
+      key: "segments", label: "Segments",
+      render: (t) => {
+        const segments = smsInfo(t.body ?? "");
+        return (
+          <>
+            <span className={segments.segments > 1 ? "font-semibold text-amber-600" : "text-slate-700"}>
+              {segments.segments} segment(s)
+            </span>
+            <p className="mt-0.5 text-xs text-slate-400">
+              {segments.unicode ? "Unicode" : "GSM-7"} · {segments.length} chars
+            </p>
+          </>
+        );
+      },
+    },
+    { key: "actions", label: "Actions", render: (t) => actions(t) },
+  ];
+
+  const typeFilter = {
+    key: "template_type",
+    label: "Type",
+    options: [
+      { value: "special", label: "Built-in override" },
+      { value: "custom", label: "Custom" },
+    ],
+  };
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -245,75 +296,16 @@ export default function SmsTemplatesPage() {
             </Button>
           </div>
         ) : (
-          <>
-            <div className="hidden overflow-x-auto md:block">
-              <table className="w-full min-w-[720px] text-sm">
-                <thead>
-                  <tr className="border-b border-slate-200">
-                    {["Name", "Body", "Segments", "Actions"].map((heading) => (
-                      <th key={heading} className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-400">
-                        {heading}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {templates.map((template) => {
-                    const segments = smsInfo(template.body ?? "");
-                    return (
-                      <tr key={template.id} className="align-top transition hover:bg-slate-50">
-                        <td className="px-4 py-3 font-medium text-slate-900">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className="break-words">{template.name}</span>
-                            {SPECIAL_NAMES.includes(template.name) && (
-                              <Badge label="Built-in override" variant="gold" />
-                            )}
-                          </div>
-                        </td>
-                        <td className="px-4 py-3">
-                          <div className="max-w-md whitespace-pre-wrap break-words font-mono text-xs text-slate-600">
-                            {template.body || "—"}
-                          </div>
-                        </td>
-                        <td className="px-4 py-3">
-                          <span className={segments.segments > 1 ? "font-semibold text-amber-600" : "text-slate-700"}>
-                            {segments.segments} segment(s)
-                          </span>
-                          <p className="mt-0.5 text-xs text-slate-400">
-                            {segments.unicode ? "Unicode" : "GSM-7"} · {segments.length} chars
-                          </p>
-                        </td>
-                        <td className="px-4 py-3">{actions(template)}</td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-
-            <div className="space-y-3 md:hidden">
-              {templates.map((template) => {
-                const segments = smsInfo(template.body ?? "");
-                return (
-                  <div key={template.id} className="rounded-lg border border-slate-200 p-4">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="break-words font-semibold text-slate-900">{template.name}</span>
-                      {SPECIAL_NAMES.includes(template.name) && (
-                        <Badge label="Built-in override" variant="gold" />
-                      )}
-                    </div>
-                    <div className="mt-2 whitespace-pre-wrap break-words font-mono text-xs text-slate-600">
-                      {template.body || "—"}
-                    </div>
-                    <p className={`mt-2 text-xs ${segments.segments > 1 ? "font-semibold text-amber-600" : "text-slate-500"}`}>
-                      {segments.segments} segment(s) · {segments.unicode ? "Unicode" : "GSM-7"} · {segments.length} chars
-                    </p>
-                    <div className="mt-3 border-t border-slate-100 pt-2">{actions(template)}</div>
-                  </div>
-                );
-              })}
-            </div>
-          </>
+          <DataTable
+            data={templateRows as any[]}
+            columns={columns}
+            showCheckboxes={false}
+            searchPlaceholder="Search SMS templates by name or body..."
+            searchFields={["name", "body"]}
+            filters={[typeFilter]}
+            pageSize={20}
+            emptyMessage="No SMS templates yet"
+          />
         )}
       </Card>
 

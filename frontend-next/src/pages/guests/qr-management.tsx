@@ -2,10 +2,11 @@
 import { useState } from "react";
 import { useRouter } from "next/router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { QrCode, Copy, Download, RefreshCw, CheckSquare, Square, Mail } from "lucide-react";
+import { QrCode, Copy, RefreshCw, Mail } from "lucide-react";
 import toast from "react-hot-toast";
 import api from "@/lib/api";
 import { Card, Badge, Button, Modal, Select } from "@/components/ui";
+import { DataTable, type ColumnDef } from "@/components/ui/DataTable";
 
 export default function GuestQRManagementPage() {
   const router = useRouter();
@@ -49,11 +50,56 @@ export default function GuestQRManagementPage() {
     onError: (e: any) => toast.error(e?.response?.data?.error?.message ?? "Failed"),
   });
 
-  const toggleGuest = (guestId: string) => {
-    const newSet = new Set(selectedGuests);
-    if (newSet.has(guestId)) newSet.delete(guestId);
-    else newSet.add(guestId);
-    setSelectedGuests(newSet);
+  const guestRows = guests.map((guest: any) => {
+    const invitation = invitations.find((inv: any) => inv.guest_id === guest.id);
+    return {
+      ...guest,
+      short_link: invitation?.short_link || "Not generated",
+      invitation_status: invitation?.status || "pending",
+    };
+  });
+
+  const columns: ColumnDef<any>[] = [
+    { key: "full_name", label: "Guest", sortable: true, render: (g) => <span className="font-medium text-slate-900">{g.full_name}</span> },
+    { key: "phone", label: "Phone", sortable: true, render: (g) => <span className="text-slate-500">{g.phone}</span> },
+    { key: "guest_category", label: "Category", sortable: true, render: (g) => <Badge label={g.guest_category || "Regular"} variant="blue" /> },
+    { key: "short_link", label: "Invitation Link", render: (g) => <code className="text-xs bg-slate-100 px-2 py-1 rounded">{g.short_link}</code> },
+    { key: "invitation_status", label: "Status", sortable: true, render: (g) => <Badge label={g.invitation_status} /> },
+    {
+      key: "actions", label: "Actions",
+      render: (g) => (
+        <div className="flex gap-1">
+          <button
+            onClick={() => copyLink(g.short_link === "Not generated" ? "" : `${window.location.origin}/g/${g.short_link}`)}
+            className="rounded p-1 text-slate-500 hover:bg-slate-100"
+            title="Copy link"
+          >
+            <Copy className="h-4 w-4" />
+          </button>
+        </div>
+      ),
+    },
+  ];
+
+  const bulkActions = [
+    {
+      key: "regenerate",
+      label: "Regenerate Links",
+      icon: <RefreshCw className="h-3.5 w-3.5" />,
+      onClick: (ids: string[]) => { setSelectedGuests(new Set(ids)); setRegenerateOpen(true); },
+    },
+    {
+      key: "send",
+      label: "Send Invitations",
+      icon: <Mail className="h-3.5 w-3.5" />,
+      onClick: (ids: string[]) => { setSelectedGuests(new Set(ids)); setSendOpen(true); },
+    },
+  ];
+
+  const statusFilter = {
+    key: "invitation_status",
+    label: "Status",
+    options: ["pending", "sent", "viewed", "scanned", "expired"].map((s) => ({ value: s, label: s.charAt(0).toUpperCase() + s.slice(1) })),
   };
 
   const copyLink = (link: string) => {
@@ -88,77 +134,23 @@ export default function GuestQRManagementPage() {
 
       {selectedEventId && (
         <>
-          {/* Bulk Action Bar */}
-          {selectedGuests.size > 0 && (
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-gold-200 bg-gold-50 p-3">
-              <div className="flex items-center gap-2">
-                <CheckSquare className="h-5 w-5 text-gold-600" />
-                <span className="text-sm font-semibold text-slate-900">{selectedGuests.size} guest(s) selected</span>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                <Button size="sm" variant="outline" onClick={() => setRegenerateOpen(true)}>
-                  <RefreshCw className="h-3.5 w-3.5" /> Regenerate Links
-                </Button>
-                <Button size="sm" variant="outline" onClick={() => setSendOpen(true)}>
-                  <Mail className="h-3.5 w-3.5" /> Send Invitations
-                </Button>
-                <Button size="sm" variant="ghost" onClick={() => setSelectedGuests(new Set())}>
-                  Clear Selection
-                </Button>
-              </div>
-            </div>
-          )}
-
-          {/* Guests Table */}
+          {/* Guests Table — DataTable provides selection, bulk actions, search and pagination */}
           <Card>
             {isLoading ? (
               <p className="py-6 text-sm text-slate-500">Loading guests...</p>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm">
-                  <thead>
-                    <tr className="border-b border-slate-200">
-                      <th className="px-4 py-3 text-left"></th>
-                      <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-400">Guest</th>
-                      <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-400">Phone</th>
-                      <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-400">Category</th>
-                      <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-400">Invitation Link</th>
-                      <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-400">Status</th>
-                      <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-400">Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {guests.map((guest: any) => {
-                      const invitation = invitations.find((inv: any) => inv.guest_id === guest.id);
-                      const shortLink = invitation?.short_link || "Not generated";
-                      const fullLink = invitation ? `${window.location.origin}/g/${invitation.short_link}` : "";
-                      return (
-                        <tr key={guest.id} className="transition hover:bg-slate-50">
-                          <td className="px-4 py-3">
-                            <button onClick={() => toggleGuest(guest.id)}>
-                              {selectedGuests.has(guest.id) ? <CheckSquare className="h-4 w-4 text-gold-600" /> : <Square className="h-4 w-4 text-slate-400" />}
-                            </button>
-                          </td>
-                          <td className="px-4 py-3 font-medium text-slate-900">{guest.full_name}</td>
-                          <td className="px-4 py-3 text-slate-500">{guest.phone}</td>
-                          <td className="px-4 py-3"><Badge label={guest.guest_category || "Regular"} variant="blue" /></td>
-                          <td className="px-4 py-3">
-                            <code className="text-xs bg-slate-100 px-2 py-1 rounded">{shortLink}</code>
-                          </td>
-                          <td className="px-4 py-3"><Badge label={invitation?.status || "pending"} /></td>
-                          <td className="px-4 py-3">
-                            <div className="flex gap-1">
-                              <button onClick={() => copyLink(fullLink)} className="rounded p-1 text-slate-500 hover:bg-slate-100" title="Copy link">
-                                <Copy className="h-4 w-4" />
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
+              <DataTable
+                key={selectedEventId}
+                data={guestRows}
+                columns={columns}
+                showCheckboxes
+                bulkActions={bulkActions}
+                searchPlaceholder="Search guests by name, phone or category..."
+                searchFields={["full_name", "phone", "guest_category", "short_link"]}
+                filters={[statusFilter]}
+                pageSize={20}
+                emptyMessage="No guests for this event"
+              />
             )}
           </Card>
         </>

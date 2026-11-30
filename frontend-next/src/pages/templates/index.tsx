@@ -5,6 +5,7 @@ import { useState } from "react";
 import toast from "react-hot-toast";
 import api from "@/lib/api";
 import { Card, Badge, Button, Modal, Input, Select, Textarea } from "@/components/ui";
+import { DataTable, type ColumnDef } from "@/components/ui/DataTable";
 
 export default function MessageTemplatesPage() {
   const qc = useQueryClient();
@@ -47,6 +48,38 @@ export default function MessageTemplatesPage() {
     });
   };
 
+  const columns: ColumnDef<any>[] = [
+    { key: "name", label: "Name", sortable: true, render: (t) => <span className="font-medium text-slate-900">{t.name}</span> },
+    { key: "channel_kind", label: "Channel", sortable: true, render: (t) => <Badge label={t.channel_kind} variant="blue" /> },
+    { key: "subject", label: "Subject", sortable: true, render: (t) => <span className="text-slate-500 truncate max-w-xs">{t.subject || "—"}</span> },
+    {
+      key: "actions", label: "Actions",
+      render: (t) => (
+        <div className="flex items-center gap-1.5">
+          <button
+            onClick={() => { setSelectedTemplate(t); setPreview(null); setPreviewOpen(true); previewMutation.mutate(t); }}
+            className="rounded p-1 text-gold-700 hover:bg-gold-50"
+            title="Render preview"
+          >
+            <Eye className="h-4 w-4" />
+          </button>
+          <button className="rounded p-1 text-slate-400 hover:bg-slate-50"><Edit2 className="h-4 w-4" /></button>
+        </div>
+      ),
+    },
+  ];
+
+  const channelFilter = {
+    key: "channel_kind",
+    label: "Channel",
+    options: [
+      { value: "sms", label: "SMS" },
+      { value: "whatsapp", label: "WhatsApp" },
+      { value: "email", label: "Email" },
+      { value: "telegram", label: "Telegram" },
+    ],
+  };
+
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
@@ -63,30 +96,16 @@ export default function MessageTemplatesPage() {
         ) : templates.length === 0 ? (
           <p className="py-8 text-center text-sm text-slate-400">No templates yet</p>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead><tr className="border-b border-slate-200">
-                {["Name", "Channel", "Subject", "Actions"].map((h) => (
-                  <th key={h} className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-400">{h}</th>
-                ))}
-              </tr></thead>
-              <tbody className="divide-y divide-slate-100">
-                {templates.map((t: any) => (
-                  <tr key={t.id} className="transition hover:bg-slate-50">
-                    <td className="px-4 py-3 font-medium text-slate-900">{t.name}</td>
-                    <td className="px-4 py-3"><Badge label={t.channel_kind} variant="blue" /></td>
-                    <td className="px-4 py-3 text-slate-500 truncate max-w-xs">{t.subject || "—"}</td>
-                    <td className="px-4 py-3">
-                      <div className="flex items-center gap-1.5">
-                        <button onClick={() => { setSelectedTemplate(t); setPreview(null); setPreviewOpen(true); previewMutation.mutate(t); }} className="rounded p-1 text-gold-700 hover:bg-gold-50" title="Render preview"><Eye className="h-4 w-4" /></button>
-                        <button className="rounded p-1 text-slate-400 hover:bg-slate-50"><Edit2 className="h-4 w-4" /></button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <DataTable
+            data={templates}
+            columns={columns}
+            showCheckboxes={false}
+            searchPlaceholder="Search templates by name, channel or subject..."
+            searchFields={["name", "channel_kind", "subject"]}
+            filters={[channelFilter]}
+            pageSize={20}
+            emptyMessage="No templates yet"
+          />
         )}
       </Card>
 

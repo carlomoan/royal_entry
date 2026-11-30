@@ -263,6 +263,19 @@
 - ✅ Email and WhatsApp check-in delivery attach the SAME fully rendered card image (WhatsApp via NextSMS `header.image` with base64). Public PDF download uses the same rendered card.
 - ✅ Card Studio has a field-position designer: four draggable/resizable boxes, per-field colour and alignment controls, and a reset-to-Caritas-layout button.
 
+### List & overview UX (2026-11-30)
+- ✅ Overview forms (event details, card designs, arrival messages, settings) are now collapsible sections — no long scroll.
+- ✅ Event workspace nav is collapsible (icons-only by default on desktop) so the content area is not compressed; toggle to expand with labels.
+- ✅ Shared `DataTable` gained a **Rows per page** selector (10/20/50/100/200) plus first/prev/next/last controls. Converted plain-table lists (logs, platform users/payments, QR management, billing invoices, message/SMS templates) to the shared component — no duplicate search/filter/pagination.
+
+### Event workspace UI (2026-11-30)
+- ✅ Event detail tabs no longer overflow one row: replaced with a Zenith-inspired grouped vertical workspace nav (Overview, People & access, Money & tickets, Gate operations, Communication) plus a Quick actions section. Sticky on desktop, stacked on mobile.
+- ✅ All existing tab content, cards, modals, datatables and backend data are unchanged — only the navigation shell was redesigned.
+
+### Guests without contact details (2026-11-30)
+- ✅ Guests with no phone/email are now imported instead of rejected. Phone validation accepts empty values; duplicate checks skip empty phones.
+- ✅ Import report shows a `missing_contact` count and a warnings table with row/raw data. GuestsTab has a "Missing contact (N)" filter and an **Add contact** action to complete phone/email later.
+
 ### Managed feature catalogue (2026-11-30)
 - ✅ `feature_catalog` seeded with ~57 real system features across core/messaging/cards/events/corporate/ticketing/gate/viewer/transport/platform/offline. Platform admins can add, edit, deactivate and delete features at `/platform/features`.
 - ✅ Packages page now assigns/revokes features from the live catalogue (grouped by category) instead of a stale 14-item static list, with a fallback if the API is unavailable.
