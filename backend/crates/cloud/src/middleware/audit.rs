@@ -83,11 +83,19 @@ pub async fn audit_middleware(
     let user_id = claims
         .as_ref()
         .and_then(|claims| Uuid::parse_str(&claims.sub).ok());
+    // Platform roles carry the zero UUID as a placeholder org. It is not a
+    // real organization row, so store NULL instead of violating the FK.
     let organization_id = claims
         .as_ref()
-        .and_then(|claims| Uuid::parse_str(&claims.org_id).ok());
+        .and_then(|claims| Uuid::parse_str(&claims.org_id).ok())
+        .filter(|id| *id != Uuid::nil());
     let user_email = claims.as_ref().map(|claims| claims.email.clone());
     let role = claims.as_ref().map(|claims| claims.role.clone());
+    let organization_id = if role.as_deref().map(crate::utils::rbac::is_platform_role).unwrap_or(false) {
+        None
+    } else {
+        organization_id
+    };
 
     if let Err(error) = sqlx::query(
         r#"

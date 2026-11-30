@@ -5,7 +5,7 @@ use crate::{
     files,
     handlers::{
         attendance, audit, auth, billing, booking_registration, broadcast,
-        corporate, document_templates, event, event_assignment, gates, guest, invitations, messages,
+        corporate, document_templates, event, event_assignment, features, gates, guest, invitations, messages,
         michango, notifications, orders, payment, platform, public_invitation, qr_code, rbac, reports, scanner,
         settings, templates, transport, verify_token, viewer, webhooks,
     },
@@ -850,6 +850,14 @@ pub fn create_router(state: Arc<AppState>) -> Router {
         .route(
             "/api/v1/platform/summary",
             get(platform::get_platform_summary),
+        )
+        .route(
+            "/api/v1/platform/features",
+            get(features::list_features).post(features::create_feature),
+        )
+        .route(
+            "/api/v1/platform/features/{key}",
+            put(features::update_feature).delete(features::delete_feature),
         )
         .route("/api/v1/platform/plans", get(platform::list_plans))
         .route("/api/v1/platform/plans", post(platform::create_plan))

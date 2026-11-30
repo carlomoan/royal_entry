@@ -13,6 +13,7 @@ pub mod corporate;
 pub mod document_templates;
 pub mod event;
 pub mod event_assignment;
+pub mod features;
 pub mod gates;
 pub mod guest;
 pub mod invitations;

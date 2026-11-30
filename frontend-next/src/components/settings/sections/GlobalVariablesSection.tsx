@@ -24,15 +24,25 @@ export default function GlobalVariablesSection() {
     queryFn: async () => (await api.get("/settings/system")).data.data,
   });
   const [idleMinutes, setIdleMinutes] = useState("2");
+  const [viewerPrice, setViewerPrice] = useState("0");
+  const [viewerStream, setViewerStream] = useState("");
 
   useEffect(() => {
     setIdleMinutes(String(settings?.idle_timeout_minutes ?? 2));
-  }, [settings?.idle_timeout_minutes]);
+    setViewerPrice(String(settings?.viewer_pass_price_tsh ?? 0));
+    setViewerStream(String(settings?.viewer_stream_url ?? ""));
+  }, [settings?.idle_timeout_minutes, settings?.viewer_pass_price_tsh, settings?.viewer_stream_url]);
 
   const sessionMutation = useMutation({
     mutationFn: (minutes: number) => api.put("/settings/system", { settings: { idle_timeout_minutes: minutes } }),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ["system-settings"] }); toast.success("Session timeout saved"); },
     onError: (e: any) => toast.error(e?.message ?? "Failed"),
+  });
+
+  const viewerMutation = useMutation({
+    mutationFn: (payload: Record<string, unknown>) => api.put("/settings/system", { settings: payload }),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["system-settings"] }); toast.success("Viewer pass settings saved"); },
+    onError: (e: any) => toast.error(e?.response?.data?.error?.message ?? e?.message ?? "Failed"),
   });
 
   const handleSaveSession = () => {
@@ -110,6 +120,24 @@ export default function GlobalVariablesSection() {
               <Save className="h-4 w-4" /> Save
             </Button>
           </div>
+        </div>
+      </Card>
+
+      <Card title="Viewer passes">
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div>
+            <label className="mb-1 block text-sm font-medium text-slate-700">Pass price (TZS)</label>
+            <Input type="number" min={0} value={viewerPrice} onChange={(e) => setViewerPrice(e.target.value)} />
+            <p className="mt-1 text-xs text-slate-500">0 makes the pass a free preview. Paid passes create a pending order.</p>
+          </div>
+          <div>
+            <label className="mb-1 block text-sm font-medium text-slate-700">Stream URL</label>
+            <Input value={viewerStream} onChange={(e) => setViewerStream(e.target.value)} placeholder="https://..." />
+            <p className="mt-1 text-xs text-slate-500">Shown to viewers after their device is activated.</p>
+          </div>
+        </div>
+        <div className="mt-4 flex justify-end">
+          <Button onClick={() => viewerMutation.mutate({ viewer_pass_price_tsh: Number(viewerPrice) || 0, viewer_stream_url: viewerStream })} isLoading={viewerMutation.isPending}>Save viewer settings</Button>
         </div>
       </Card>
 

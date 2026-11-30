@@ -263,6 +263,13 @@
 - ✅ Email and WhatsApp check-in delivery attach the SAME fully rendered card image (WhatsApp via NextSMS `header.image` with base64). Public PDF download uses the same rendered card.
 - ✅ Card Studio has a field-position designer: four draggable/resizable boxes, per-field colour and alignment controls, and a reset-to-Caritas-layout button.
 
+### Managed feature catalogue (2026-11-30)
+- ✅ `feature_catalog` seeded with ~57 real system features across core/messaging/cards/events/corporate/ticketing/gate/viewer/transport/platform/offline. Platform admins can add, edit, deactivate and delete features at `/platform/features`.
+- ✅ Packages page now assigns/revokes features from the live catalogue (grouped by category) instead of a stale 14-item static list, with a fallback if the API is unavailable.
+- ✅ Viewer pass price and stream URL are configurable in Settings → Global Variables.
+- ✅ Fixed audit-log FK failures for platform admins (zero UUID stored as NULL).
+- ✅ Full smoke test of 45 account/platform endpoints: 0 × 5xx.
+
 ### Viewer passes & transport pilot (2026-11-30)
 - ✅ Viewer passes with stream access codes, device limits enforced at activation, public purchase `/watch/{event}` and redemption `/watch/{event}/access` pages, and admin list/revoke.
 - ✅ Transport pilot: a trip is an event with seat inventory, seat generation, seat sale through the unified order layer, boarding scans (seat number or ticket code), and a passenger manifest with boarded time and gate. Admin **Viewer & Transport** tab.
