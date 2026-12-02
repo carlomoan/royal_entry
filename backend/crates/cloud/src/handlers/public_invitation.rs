@@ -130,9 +130,9 @@ pub struct SubmitPublicRsvpRequest {
 fn normalize_rsvp_response(response: &str) -> AppResult<String> {
     let normalized = response.trim().to_ascii_lowercase();
     match normalized.as_str() {
-        "confirmed" | "declined" | "pending" => Ok(normalized),
+        "confirmed" | "declined" | "maybe" | "pending" => Ok(normalized),
         _ => Err(AppError::BadRequest(
-            "Invalid RSVP response. Use confirmed, declined, or pending".to_string(),
+            "Invalid RSVP response. Use confirmed, declined, maybe, or pending".to_string(),
         )),
     }
 }

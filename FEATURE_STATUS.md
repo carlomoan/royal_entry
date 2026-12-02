@@ -263,6 +263,11 @@
 - ✅ Email and WhatsApp check-in delivery attach the SAME fully rendered card image (WhatsApp via NextSMS `header.image` with base64). Public PDF download uses the same rendered card.
 - ✅ Card Studio has a field-position designer: four draggable/resizable boxes, per-field colour and alignment controls, and a reset-to-Caritas-layout button.
 
+### Reference review — d-kadi.com (2026-12-02)
+- ✅ RSVP now supports **Maybe** alongside Yes/No (backend + public page).
+- ✅ Digital certificates with unique codes, public verification page `/certificate/{code}`, issue/revoke in Gates & Zones tab. Verified: issue → valid → revoke → invalid.
+- Remaining gap vs reference: full Swahili/English UI locale switcher (RoyalEntry has Swahili message content but no UI locale toggle). Attendance CSV export also worth adding.
+
 ### List & overview UX (2026-11-30)
 - ✅ Overview forms (event details, card designs, arrival messages, settings) are now collapsible sections — no long scroll.
 - ✅ Event workspace nav is collapsible (icons-only by default on desktop) so the content area is not compressed; toggle to expand with labels.

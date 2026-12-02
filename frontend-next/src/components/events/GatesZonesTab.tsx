@@ -1,13 +1,15 @@
 "use client";
 // Gates/zones, edge hub sync info, registrations, badges and staff zone assignment.
 import { useEffect, useState, type FormEvent } from "react";
+import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  AlertTriangle, BadgeCheck, CheckCircle2, ClipboardCheck, Copy, DoorOpen,
-  MapPin, Pencil, Plus, Radio, Trash2, Users,
+  AlertTriangle, Award, BadgeCheck, Ban, CheckCircle2, ClipboardCheck, Copy, DoorOpen,
+  ExternalLink, MapPin, Pencil, Plus, Radio, Trash2, Users,
 } from "lucide-react";
 import toast from "react-hot-toast";
 import api from "@/lib/api";
+import { formatDate } from "@/lib/utils";
 import { Badge, Button, Card, Input, Modal, Select, Textarea } from "@/components/ui";
 
 type Gate = {
@@ -52,6 +54,15 @@ type StaffMember = {
   created_at: string;
   gate_id?: string | null;
   zone?: string | null;
+};
+
+type CertificateRecord = {
+  id: string;
+  certificate_code: string;
+  recipient_name: string;
+  program: string | null;
+  issued_at: string | null;
+  status: string;
 };
 
 type GateForm = {
@@ -127,6 +138,8 @@ export default function GatesZonesTab({ eventId }: { eventId: string }) {
   const [editingGate, setEditingGate] = useState<Gate | null>(null);
   const [editForm, setEditForm] = useState<GateForm>(EMPTY_GATE_FORM);
   const [zoneDrafts, setZoneDrafts] = useState<Record<string, ZoneDraft>>({});
+  const [certificateForm, setCertificateForm] = useState({ recipient_name: "", program: "" });
+  const [issuedCode, setIssuedCode] = useState<string | null>(null);
 
   const { data: gates = [], isLoading: gatesLoading } = useQuery<Gate[]>({
     queryKey: ["event-gates", eventId],
@@ -151,6 +164,11 @@ export default function GatesZonesTab({ eventId }: { eventId: string }) {
   const { data: staff = [], isLoading: staffLoading } = useQuery<StaffMember[]>({
     queryKey: ["event-staff", eventId],
     queryFn: async () => listFrom((await api.get(`/events/${eventId}/staff`)).data) as StaffMember[],
+    enabled: !!eventId,
+  });
+  const { data: certificates = [], isLoading: certificatesLoading } = useQuery<CertificateRecord[]>({
+    queryKey: ["event-certificates", eventId],
+    queryFn: async () => listFrom((await api.get(`/events/${eventId}/certificates`)).data) as CertificateRecord[],
     enabled: !!eventId,
   });
 
@@ -219,6 +237,41 @@ export default function GatesZonesTab({ eventId }: { eventId: string }) {
     onError: (error: any) => toast.error(errorMessage(error, "Failed to save staff zone assignment")),
   });
 
+  const createCertificateMutation = useMutation({
+    mutationFn: (payload: { recipient_name: string; program?: string }) =>
+      api.post(`/events/${eventId}/certificates`, payload),
+    onSuccess: (res) => {
+      qc.invalidateQueries({ queryKey: ["event-certificates", eventId] });
+      const code = res.data?.data?.certificate_code;
+      if (code) setIssuedCode(code);
+      setCertificateForm({ recipient_name: "", program: "" });
+      toast.success(successMessage(res.data, "Certificate issued"));
+    },
+    onError: (error: any) => toast.error(errorMessage(error, "Failed to issue certificate")),
+  });
+
+  const revokeCertificateMutation = useMutation({
+    mutationFn: (certificateId: string) =>
+      api.post(`/events/${eventId}/certificates/${certificateId}/revoke`),
+    onSuccess: (res) => {
+      qc.invalidateQueries({ queryKey: ["event-certificates", eventId] });
+      toast.success(successMessage(res.data, "Certificate revoked"));
+    },
+    onError: (error: any) => toast.error(errorMessage(error, "Failed to revoke certificate")),
+  });
+
+  const handleIssueCertificate = (event: FormEvent) => {
+    event.preventDefault();
+    if (!certificateForm.recipient_name.trim()) {
+      toast.error("Recipient name is required");
+      return;
+    }
+    createCertificateMutation.mutate({
+      recipient_name: certificateForm.recipient_name.trim(),
+      program: certificateForm.program.trim() || undefined,
+    });
+  };
+
   const handleCreateGate = (event: FormEvent) => {
     event.preventDefault();
     if (!validGateForm(createForm)) return;
@@ -262,6 +315,24 @@ export default function GatesZonesTab({ eventId }: { eventId: string }) {
       document.body.removeChild(field);
       if (copied) toast.success("Sync endpoint copied");
       else toast.error("Could not copy automatically — use the endpoint shown above");
+    }
+  };
+
+  const copyCertificateCode = async (code: string) => {
+    try {
+      await navigator.clipboard.writeText(code);
+      toast.success("Certificate code copied");
+    } catch {
+      const field = document.createElement("textarea");
+      field.value = code;
+      field.style.position = "fixed";
+      field.style.opacity = "0";
+      document.body.appendChild(field);
+      field.select();
+      const copied = document.execCommand("copy");
+      document.body.removeChild(field);
+      if (copied) toast.success("Certificate code copied");
+      else toast.error("Could not copy automatically — select the code above");
     }
   };
 
@@ -606,6 +677,117 @@ export default function GatesZonesTab({ eventId }: { eventId: string }) {
             })}
           </div>
         )}
+      </Card>
+
+      {/* 6. Certificates */}
+      <Card>
+        <SectionTitle
+          icon={Award}
+          title="Certificates"
+          description="Issue verifiable certificates and revoke them when needed. Anyone can check a code on the public verification page."
+        />
+        <div className="overflow-x-auto rounded-lg border border-slate-100">
+          <table className="w-full min-w-[760px] text-sm">
+            <thead className="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
+              <tr>
+                <th className="px-3 py-2">Code</th>
+                <th className="px-3 py-2">Recipient</th>
+                <th className="px-3 py-2">Program</th>
+                <th className="px-3 py-2">Issued</th>
+                <th className="px-3 py-2">Status</th>
+                <th className="px-3 py-2">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {certificatesLoading ? (
+                <tr><td colSpan={6} className="px-3 py-4 text-center text-slate-400">Loading certificates…</td></tr>
+              ) : certificates.length === 0 ? (
+                <tr><td colSpan={6} className="px-3 py-4 text-center text-slate-400">No certificates issued yet.</td></tr>
+              ) : certificates.map((certificate) => (
+                <tr key={certificate.id} className="border-t border-slate-100 align-top">
+                  <td className="break-words px-3 py-2 font-mono font-semibold text-slate-800">
+                    <Link
+                      href={`/certificate/${encodeURIComponent(certificate.certificate_code)}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="underline decoration-gold-400 underline-offset-2 hover:text-gold-700"
+                    >
+                      {certificate.certificate_code}
+                    </Link>
+                  </td>
+                  <td className="break-words px-3 py-2 text-slate-700">{certificate.recipient_name}</td>
+                  <td className="break-words px-3 py-2 text-slate-600">{certificate.program || "—"}</td>
+                  <td className="break-words px-3 py-2 text-slate-600">{formatDate(certificate.issued_at)}</td>
+                  <td className="px-3 py-2">
+                    <Badge
+                      label={certificate.status || "valid"}
+                      variant={certificate.status?.toLowerCase() === "valid" ? "green" : "rose"}
+                    />
+                  </td>
+                  <td className="px-3 py-2">
+                    {certificate.status?.toLowerCase() === "valid" && (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        className="border-rose-200 text-rose-600 hover:bg-rose-50"
+                        disabled={revokeCertificateMutation.isPending}
+                        onClick={() => {
+                          if (window.confirm(`Revoke certificate ${certificate.certificate_code}?`)) {
+                            revokeCertificateMutation.mutate(certificate.id);
+                          }
+                        }}
+                      >
+                        <Ban className="h-3.5 w-3.5" /> Revoke
+                      </Button>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+
+        <form onSubmit={handleIssueCertificate} className="mt-5 rounded-lg border border-slate-200 bg-slate-50/60 p-4">
+          <h4 className="mb-3 flex items-center gap-2 text-sm font-semibold text-slate-700">
+            <Plus className="h-4 w-4 text-gold-600" /> Issue certificate
+          </h4>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 sm:items-end">
+            <Input
+              label="Recipient name"
+              placeholder="Jane Doe"
+              value={certificateForm.recipient_name}
+              onChange={(e) => setCertificateForm({ ...certificateForm, recipient_name: e.target.value })}
+            />
+            <Input
+              label="Program"
+              placeholder="Executive training"
+              value={certificateForm.program}
+              onChange={(e) => setCertificateForm({ ...certificateForm, program: e.target.value })}
+            />
+            <Button type="submit" size="md" isLoading={createCertificateMutation.isPending} className="w-full">
+              <Award className="h-4 w-4" /> Issue certificate
+            </Button>
+          </div>
+          {issuedCode && (
+            <div className="mt-4 rounded-lg border border-emerald-200 bg-emerald-50 p-4">
+              <p className="text-xs font-semibold text-emerald-800">Certificate issued</p>
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                <code className="min-w-0 break-all rounded bg-white px-2 py-1.5 font-mono text-xs text-navy-900">{issuedCode}</code>
+                <Button size="sm" variant="ghost" onClick={() => copyCertificateCode(issuedCode)}>
+                  <Copy className="h-3.5 w-3.5" /> Copy
+                </Button>
+                <Link
+                  href={`/certificate/${encodeURIComponent(issuedCode)}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-gold-400 px-3 py-1.5 text-xs font-semibold text-gold-700 hover:bg-gold-50"
+                >
+                  <ExternalLink className="h-3.5 w-3.5" /> View verification page
+                </Link>
+              </div>
+            </div>
+          )}
+        </form>
       </Card>
 
       {/* Gate edit modal */}

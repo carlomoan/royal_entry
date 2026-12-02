@@ -5,7 +5,7 @@ import { useRouter } from "next/router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   Calendar, MapPin, Clock, Users, CheckCircle, XCircle, QrCode,
-  Heart, Sparkles, AlertCircle, Loader2, Download, Share2,
+  Heart, Sparkles, AlertCircle, Loader2, Download, Share2, HelpCircle,
 } from "lucide-react";
 import toast from "react-hot-toast";
 import api from "@/lib/api";
@@ -209,7 +209,7 @@ export default function PublicInvitationPage() {
               Please confirm your attendance by {formatDate(event.rsvp_deadline || event.event_date)}
             </p>
 
-            <div className="mb-6 grid grid-cols-2 gap-3">
+            <div className="mb-6 grid grid-cols-1 gap-3 sm:grid-cols-3">
               <Button
                 variant="primary"
                 size="lg"
@@ -218,7 +218,7 @@ export default function PublicInvitationPage() {
                   plus_one_name: showPlusOne ? plusOneName : undefined,
                 })}
                 isLoading={rsvpMutation.isPending}
-                className="h-14"
+                className="min-h-[3.5rem]"
               >
                 <CheckCircle className="mr-2 h-5 w-5" />
                 Yes, I'll be there
@@ -228,10 +228,20 @@ export default function PublicInvitationPage() {
                 size="lg"
                 onClick={() => rsvpMutation.mutate({ status: "declined" })}
                 isLoading={rsvpMutation.isPending}
-                className="h-14"
+                className="min-h-[3.5rem]"
               >
                 <XCircle className="mr-2 h-5 w-5" />
                 Can't make it
+              </Button>
+              <Button
+                variant="secondary"
+                size="lg"
+                onClick={() => rsvpMutation.mutate({ status: "maybe" })}
+                isLoading={rsvpMutation.isPending}
+                className="min-h-[3.5rem]"
+              >
+                <HelpCircle className="mr-2 h-5 w-5" />
+                Maybe
               </Button>
             </div>
 
@@ -264,7 +274,12 @@ export default function PublicInvitationPage() {
             )}
           </div>
         ) : (
-          <div className="rounded-3xl bg-white p-8 text-center shadow-2xl">
+          <div
+            className={cn(
+              "rounded-3xl bg-white p-8 text-center shadow-2xl",
+              guest.rsvp_status === "maybe" && "ring-2 ring-amber-200"
+            )}
+          >
             {guest.rsvp_status === "confirmed" ? (
               <>
                 <CheckCircle className="mx-auto mb-4 h-16 w-16 text-emerald-500" />
@@ -280,6 +295,17 @@ export default function PublicInvitationPage() {
                     Plus-one: <strong>{guest.plus_one_name}</strong>
                   </p>
                 )}
+              </>
+            ) : guest.rsvp_status === "maybe" ? (
+              <>
+                <HelpCircle className="mx-auto mb-4 h-16 w-16 text-amber-500" />
+                <h3 className="mb-2 text-2xl font-bold text-slate-900">
+                  You're a maybe!
+                </h3>
+                <p className="text-amber-700">
+                  You are maybe attending — you can change your mind any time.
+                </p>
+                <Badge label="Maybe" variant="gold" className="mt-4" />
               </>
             ) : (
               <>

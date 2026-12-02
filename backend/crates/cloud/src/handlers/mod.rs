@@ -6,6 +6,7 @@ pub mod attendance;
 pub mod audit;
 pub mod auth;
 pub mod card_issuing;
+pub mod certificates;
 pub mod billing;
 pub mod booking_registration;
 pub mod broadcast;

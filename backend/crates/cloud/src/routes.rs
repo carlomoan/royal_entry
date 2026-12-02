@@ -4,7 +4,7 @@
 use crate::{
     files,
     handlers::{
-        attendance, audit, auth, billing, booking_registration, broadcast,
+        attendance, audit, auth, billing, booking_registration, broadcast, certificates,
         corporate, document_templates, event, event_assignment, features, gates, guest, invitations, messages,
         michango, notifications, orders, payment, platform, public_invitation, qr_code, rbac, reports, scanner,
         settings, templates, transport, verify_token, viewer, webhooks,
@@ -90,6 +90,10 @@ pub fn create_router(state: Arc<AppState>) -> Router {
         .route(
             "/api/v1/public/invitations/{code}/pledge",
             post(public_invitation::submit_public_pledge),
+        )
+        .route(
+            "/api/v1/public/certificates/{code}",
+            get(certificates::verify_certificate),
         )
         .route(
             "/api/v1/public/invitations/{code}/qr",
@@ -421,6 +425,10 @@ pub fn create_router(state: Arc<AppState>) -> Router {
             get(gates::list_registrations),
         )
         .route("/api/v1/events/{eid}/badges", get(gates::list_badges))
+        .route(
+            "/api/v1/events/{eid}/certificates",
+            get(certificates::list_certificates),
+        )
         .layer(middleware::from_fn(require_permission_middleware(
             "events:read",
         )));
@@ -439,6 +447,14 @@ pub fn create_router(state: Arc<AppState>) -> Router {
         .route(
             "/api/v1/events/{eid}/staff/{uid}/zone",
             post(gates::assign_staff_zone),
+        )
+        .route(
+            "/api/v1/events/{eid}/certificates",
+            post(certificates::create_certificate),
+        )
+        .route(
+            "/api/v1/events/{eid}/certificates/{id}/revoke",
+            post(certificates::revoke_certificate),
         )
         .layer(middleware::from_fn(require_permission_middleware(
             "events:write",
