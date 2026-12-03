@@ -1,7 +1,7 @@
 # RoyalEntry — Feature Status Matrix
 
 > **Status**: ✅ = Fully Implemented | ⚠️ = Partially Implemented | ❌ = Not Implemented
-> **Last Updated**: 2026-11-21
+> **Last Updated**: 2026-12-03
 
 ---
 
@@ -39,10 +39,17 @@
 | **Per-class Parking Variants** | `GET/POST/DELETE /events/{eid}/parking-variants` | Parking instructions + variants editor in event settings | ✅ |
 | **Arrival Messages** | Venue QR `/w/{event}`, auto-shown on the guest's own card after check-in, SMS to feature phones | Editor in event Overview tab | ✅ |
 | **Gate Dashboard** | `GET /events/{eid}/gate-dashboard` (expected/arrived counts, table occupancy, searchable guest list) | `/events/{id}/gate-dashboard` page + link on event detail | ✅ |
+| **Gates, Zones & Capacity** | Gate/zone CRUD with capacity + live occupancy, near-capacity warnings; staff assigned to gate/zone | Gates & Zones tab | ✅ |
+| **Registration & Badges** | Public `/register/{event}`, admin approve/reject, auto-numbered badges | Registration review + badge list in Gates & Zones tab | ✅ |
+| **Digital Certificates** | Unique codes, issue/revoke, public verification `/certificate/{code}` | Issue/revoke in Gates & Zones tab | ✅ |
+| **Ticketing & Orders** | Ticket types + inventory, 5-min holds, public `/tickets/{event}`, box office, unified orders/items/payments + reconciliation | Tickets tab, sales page, box office | ✅ |
+| **Viewer Passes** | Stream codes, device limits, public `/watch/{event}` + redemption | Viewer & Transport tab | ✅ |
+| **Transport (pilot)** | Trips as events, seat inventory, seat sale, boarding scans, manifest | Viewer & Transport tab | ✅ |
+| **Attendance Reconciliation** | Source/trust levels, bulk import + unmatched queue + undo, walk-ins, headcount gaps, close-event sign-off | Attendance tab + report | ✅ |
 | **Recurring Events** | — | — | ❌ |
 | **Waitlist Management** | — | — | ❌ |
 | **Seat/Table Assignment** | Table reservations + seating suggestions; `seat_number` field exists | No full seat-map UI yet | ⚠️ |
-| **Badge Printing** | — | — | ❌ |
+| **Badge Printing** | Auto-numbered badges on registration approval | Badge list in Gates & Zones tab | ✅ |
 
 ## 2A. Corporate Events (Packages & Bookings)
 
@@ -69,6 +76,8 @@
 | **Email Verification** | `email_verified` + token; send + public verify endpoints | Verified badge + "Send verification" | ✅ |
 | **Telegram Linking** | `telegram_chat_id` + webhook (`/start <token>`) | "Link Telegram" on guest card | ✅ |
 | **Family Card Issuing & Approval** | `POST /events/{eid}/guests/{id}/issue-card`, `approve-card`, `withdraw-approval`; policy from event settings | Issue / Approve / Withdraw actions in Michango tab | ✅ |
+| **Guests Without Contact** | Empty phone/email accepted on import, flagged `missing_contact`; duplicate checks skip empty phones | "Missing contact" filter + Add contact action | ✅ |
+| **Enhanced Search & Filters** | Search by name/phone/table; filters by category, device type, missing contact | GuestsTab search/filter bar | ✅ |
 
 ## 4. QR Scanner
 
@@ -82,7 +91,8 @@
 | **Scan Stats** | `GET /events/{eid}/scan-stats` | Arrival rate, timeline chart | ✅ |
 | **Duplicate Scan Detection** | Returns `DuplicateScan` error | Toast notification | ✅ |
 | **Offline Scanning** | Offline scans send `scan_source: qr_offline`, flagged for review | Local guest cache + offline check-in queue + sync | ✅ |
-| **Kiosk Mode** | — | — | ❌ |
+| **Kiosk / POS Mode** | Camera + manual scan, OTP, guest search, live stats, headcount clicker, walk-ins, offline queue | `/events/{id}/kiosk` mobile-friendly page | ✅ |
+| **Edge Hub Sync** | `POST /events/{eid}/edge/sync` idempotent by `client_scan_id`; `GET /edge/used-tickets` | Kiosk gate selector, occupancy, used-ticket warning, sync panel | ✅ |
 
 ## 5. Michango (Pledge/Contribution)
 
@@ -94,6 +104,8 @@
 | **Reminders** | Send + list reminder deliveries | Reminder button + history | ✅ |
 | **Automatic Reminders** | 14/7/3/1 days before deadline, deadline morning, overdue; 09:00–18:00 EAT; idempotent via `reminder_stages`; hourly cron | — | ✅ |
 | **Payment Status** | pending, partial, paid, overdue | Status badges + progress bar | ✅ |
+| **Bulk Payment Entry** | `POST /events/{eid}/michango/payments/bulk` with per-row validation/results | Bulk modal with per-guest amounts, select-all, live total | ✅ |
+| **Payment History** | `pledge_payments` records method/reference/notes/recorder/batch; `GET /events/{eid}/michango/payments` | Searchable history + stats in Michango tab | ✅ |
 
 ## 6. Broadcast (Messaging)
 
@@ -102,13 +114,16 @@
 | **Send Broadcast** | `POST /events/{eid}/broadcast` | Broadcast form (SMS/WhatsApp/Email/Telegram) | ✅ |
 | **Broadcast Selectors** | — | Message-template + card-template selects, schedule picker, channel multi-select | ✅ |
 | **List Broadcasts** | `GET /events/{eid}/broadcasts` | Campaign history + delivery details | ✅ |
-| **Unified Channels** | `services/channels.rs` — Beem SMS, SMTP/Resend email, Telegram, WhatsApp Cloud | Channel config in Settings | ✅ |
+| **Unified Channels** | `services/channels.rs` — NextSMS/UniTxt SMS, Resend/SMTP email, Telegram, NextSMS/Meta WhatsApp | Channel config in Settings | ✅ |
 | **Message Audit Logs** | `message_logs` table + handlers | Delivery logs page | ✅ |
 | **Message Templates** | `message_templates` table + CRUD | Templates page | ✅ |
-| **SMS Integration** | Beem/UniTxt/Africa's Talking; `ENABLE_SMS_SANDBOX=true` logs previews to `sandbox_messages` | Messages tab shows recipient, token and QR link | ✅ (sandbox works; live needs credentials) |
-| **WhatsApp Integration** | WhatsApp Cloud API; `ENABLE_WHATSAPP_SANDBOX=true` logs previews | Messages tab shows recipient, token and QR link | ✅ (sandbox works; live needs credentials) |
+| **SMS Integration** | NextSMS v2 batch (`/text/multi`) + single-send fallback, UniTxt; sandbox previews in `sandbox_messages` | Messages tab shows recipient, token and QR link | ✅ (live needs credentials) |
+| **WhatsApp Integration** | NextSMS named `personalisation` placeholders or Meta Cloud; sandbox previews | Messages tab shows recipient, token and QR link | ✅ (live needs credentials) |
+| **WhatsApp Template Editor** | Insert any supported event variable; saved `whatsapp_checkin_card_body` consumed by backend | Variable chips + live preview | ✅ |
+| **Card Send Batches** | Select many guests, channel + embedded message; `GET /events/{eid}/card-batches` report with per-guest status/reason, retry/cancel | Messages tab batch report | ✅ |
+| **Broadcast Cleanup** | `DELETE /events/{eid}/broadcasts/{id}` + clear failed deliveries | Delete campaign / clear failures in Broadcast tab | ✅ |
 | **Public QR endpoint** | `GET /public/invitations/{code}/qr` — no auth, points to `/g/{token}` | Used on invitation and check-in card pages | ✅ |
-| **Email Integration** | SMTP (Outlook) via `Channels` | — | ✅ (needs app password) |
+| **Email Integration** | Resend or SMTP via `Channels` | — | ✅ (needs credentials) |
 | **Telegram Integration** | Bot API + webhook | — | ✅ (needs token + setWebhook) |
 
 ## 7. Payments & Billing
@@ -142,6 +157,7 @@
 | **Platform User Management** | `/platform/users` | Users page | ✅ |
 | **Organization Impersonation** | Short-lived JWT | "Login as org" button | ✅ |
 | **Usage Metrics API** | `GET /orgs/{id}/usage` | Usage & Limits page | ✅ |
+| **Feature Catalogue** | `feature_catalog` (~57 features) + `/platform/features` CRUD; assign/revoke per plan | Packages page assigns/revokes from the live catalogue | ✅ |
 | **Plan Limits Enforcement** | `PlanLimits` in `usage.rs` | — | ⚠️ (no enforcement calls) |
 
 ## 9. Webhooks
@@ -225,13 +241,13 @@
 
 | Status | Count | Details |
 |--------|-------|---------|
-| ✅ **Fully Implemented** | **~90** | Core auth + security, events (incl. account-admin activation, modes/settings, per-class parking, arrival messages, gate dashboard), family flow (card issuing/approval, automatic reminders), corporate flow (packages, bookings, passes, tables, seating suggestions, invoices, report), guests (incl. email verification, Telegram linking), scanner (OTP gate, party-size counting, manual override, offline), michango, broadcast, payments/billing, platform management, webhooks, email templates, in-app notifications, offline sync, settings hub |
-| ⚠️ **Partially Implemented** | **~9** | Broadcast dispatcher/worker (backend pipeline), retry scheduling (backend only), plan limits enforcement (no callers), live channel delivery (needs real credentials: Beem/WhatsApp/Telegram/SMTP app password), TRA e-invoice (best-effort, needs TRA spec), seat/table assignment (reservations + suggestions, no full seat-map UI) |
-| ❌ **Not Implemented** | **~11** | Recurring events, waitlist, badge printing, kiosk mode, Stripe, SSO/SAML, custom domains, white-labeling, API keys, OpenAPI, SendGrid/Mailgun |
+| ✅ **Fully Implemented** | **~100+** | Core auth + security, events (modes/settings, per-class parking, arrival messages, gate dashboard, gates/zones/capacity, registration/badges, certificates, ticketing/orders, viewer passes, transport, attendance reconciliation), family flow (card issuing/approval, automatic reminders, bulk pledges/payments, payment history), corporate flow (packages, bookings, passes, tables, seating suggestions, invoices, report), guests (email verification, Telegram linking, missing-contact handling, enhanced search), scanner (OTP gate, party-size counting, manual override, offline, kiosk/POS, edge hub), broadcast (NextSMS batch + fallback, card batches, cleanup, WhatsApp template editor), payments/billing, platform management (feature catalogue), webhooks, email templates, in-app notifications, offline sync, settings hub |
+| ⚠️ **Partially Implemented** | **~8** | Broadcast dispatcher/worker (backend pipeline), retry scheduling (backend only), plan limits enforcement (no callers), live channel delivery (needs real credentials: NextSMS/UniTxt/WhatsApp/Telegram/Resend/SMTP), TRA e-invoice (best-effort, needs TRA spec), seat/table assignment (reservations + suggestions, no full seat-map UI) |
+| ❌ **Not Implemented** | **~9** | Recurring events, waitlist, Stripe, SSO/SAML, custom domains, white-labeling, API keys, OpenAPI, SendGrid/Mailgun |
 
 ---
 
-## 17. Recent Updates (2026-11-21)
+## 17. Recent Updates (2026-11-21 → 2026-12-03)
 
 ### Event modes & settings
 - ✅ `events.event_mode` = `family` | `corporate`; `EventSettingsEditor.tsx` in the event Overview tab configures card-issuing policy (`family_approval` / `full_payment` / `min_percent` + `min_percent` + `card_issue_at`), Gate OTP (`otp_mode` = all / feature_phone_only / off, ordered `otp_channels` sms/whatsapp/email), family pledge minimums + timestamped pledge deadline + payment instructions, general parking instructions, and per-class parking variants (`GET/POST/DELETE /events/{eid}/parking-variants`).
@@ -457,10 +473,13 @@
 
 ## 19. Next Immediate Actions (Priority)
 
-1. **Live channel credentials** — set Beem/WhatsApp/Telegram/SMTP app password in the backend `.env` to enable real delivery.
+1. **Live channel credentials** — set NextSMS/UniTxt, WhatsApp (NextSMS or Meta), Telegram and Resend/SMTP credentials in the backend `.env` (or Settings UI) to enable real delivery.
 2. **TRA e-invoice payload** — align `TraService` body with TRA's current e-invoice API spec.
 3. **S3Storage SDK** — replace the placeholder with real S3 signatures for production file storage.
 4. **Broadcast dispatcher wiring** — connect the scheduled/queued broadcast worker to the unified `Channels`.
 5. **Plan limits enforcement** — call `PlanLimits` from event/guest/broadcast creation.
 6. **Seat map UI** — full visual seat map (only `seat_number` + table reservations/suggestions exist today).
 7. **Corporate invoice PDF** — PDF export for booking invoices (invoices are generated/viewable in-app).
+8. **Swahili/English UI locale switcher** — message content exists in Swahili; add a UI language toggle (gap identified vs d-kadi.com).
+9. **Attendance CSV export** — export the attendance report (verified vs reconciled) to CSV.
+10. **Transport regulator requirements** — confirm Tanzanian land transport regulator (LATRA) requirements before expanding the transport pilot.

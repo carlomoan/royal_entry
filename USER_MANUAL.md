@@ -5,9 +5,10 @@ every user role, what each role can do, and step-by-step walkthroughs of the
 main workflows.
 
 - **Live site:** https://royalentry.foctek.co.tz
-- **Sessions:** you are signed out automatically after **2 minutes of inactivity**
-  (configurable via `NEXT_PUBLIC_IDLE_TIMEOUT_MINUTES`). After an idle logout you
-  must sign in again to confirm your identity.
+- **Sessions:** you are signed out automatically after a period of inactivity
+  (default **2 minutes**). Platform admins can change this in **Settings → Global
+  Variables** (`idle_timeout_minutes`); scanner attendants are exempt. After an
+  idle logout you must sign in again to confirm your identity.
 
 ---
 
@@ -28,6 +29,9 @@ main workflows.
 > Platform roles see the **Platform** menu (Accounts, Plans, Users, Card Templates,
 > Message Templates, Audit, RBAC, Webhooks). Account roles see the **tenant** menus
 > (Events, Guests, Cards, Michango, Broadcast, Scanner, Reports, Settings).
+> The **Billing** menu item is only shown to users with the `payments:read`
+> permission; unauthorized users see an access-denied card if they open the URL
+> directly.
 
 ---
 
@@ -60,8 +64,13 @@ one before you can continue.
 
 ### 3.2 Plans & subscriptions
 1. **Platform → Packages** — create/edit/activate plans (price, billing interval,
-   max users/events/guests).
-2. On an account profile, **assign a plan** and manage the subscription status.
+   max users/events/guests) and assign or revoke features from the live
+   **feature catalogue** (grouped by category).
+2. **Platform → Features** — add, edit, deactivate or delete catalogue features
+   (~57 across core, messaging, cards, events, corporate, ticketing, gate,
+   viewer, transport, platform and offline). Changes appear immediately on the
+   Packages page.
+3. On an account profile, **assign a plan** and manage the subscription status.
 
 ### 3.3 Platform users & RBAC
 1. **Platform → Users** — create platform users, assign roles.
@@ -73,7 +82,8 @@ is a section:
 
 - **Tax & TRA** — VAT rate, tax-inclusive toggle, and TRA API credentials applied
   to invoice generation.
-- **Global Variables** — system-wide configuration variables.
+- **Global Variables** — system-wide configuration variables, including the idle
+  auto-logout minutes (`idle_timeout_minutes`) and the viewer pass price/stream URL.
 - **Card Templates** — create visual-preset templates, upload preview images,
   edit, delete.
 - **Email Templates** — edit the system email templates (invitation, reminder,
@@ -82,14 +92,25 @@ is a section:
 - **Webhooks** — register endpoints that receive event callbacks (HMAC-signed),
   view deliveries, retry failed ones.
 - **Audit Logs** — searchable audit trail of platform/tenant actions.
-- **WhatsApp / SMS / Telegram Config** — channel credentials (write-only).
+- **WhatsApp / SMS / Telegram Config** — channel credentials (write-only), with a
+  **Send test message** button that delivers a real message through the configured
+  provider and shows the receipt.
 - **AI Integration** — AI feature descriptions.
 
 ### 3.5 Card Studio
-**Card Studio** (`/cards`) — upload a designed card, position the **QR code**
-(square, drag + resize from the corner handles), position the **guest name** box,
-and **Share with all organizations** so every tenant can assign it to their
-events. Shared templates appear with a gold **Shared** badge.
+**Card Studio** (`/cards`) — upload a designed card and choose an explicit canvas
+size (Card, A4/A4 landscape, A5, A3, A1 or custom width/height) with zoom, so the
+editor never compresses and boxes stay exactly where you place them. Then:
+
+- Position the **QR code** (square, drag + resize from corner handles) and use the
+  **QR colour** picker.
+- Position the stamped **field boxes** — guest name, ticket number, table number
+  and category — with per-field colour/alignment and a global **Text colour**
+  picker (with presets). A reset button restores the default layout.
+- Use **Preview with real data** to stamp a chosen guest's name, ticket code,
+  table and category onto the card exactly as it will be delivered.
+- **Share with all organizations** so every tenant can assign the template to
+  their events. Shared templates appear with a gold **Shared** badge.
 
 ### 3.6 Approving events
 When a tenant submits an event for approval you get a **notification** (bell icon
@@ -117,13 +138,27 @@ is notified of the outcome.
 > Choose the event **Mode** (`family` or `corporate`) in the **Overview** tab's
 > **Event Settings** editor (§4.9). Corporate events get an extra
 > **Packages & Bookings** tab (§4.11).
+> The **Overview** tab keeps long forms (event details, card designs, arrival
+> messages, settings) in collapsible sections, and the workspace nav collapses to
+> icons so the content area stays wide. Use the **Complete event details** form to
+> fill in missing fields such as date, time, venue, address, **dress code** and
+> card theme — missing fields are highlighted and a completion counter is shown.
+> Live/completed events must be deactivated before editing, then reactivated.
 
 ### 4.2 Guests
-1. **Guests** tab → **Add Guest** or **Import CSV** (download the template first).
+1. **Guests** tab → **Add Guest** or **Import CSV/XLSX** (download the template first).
 2. Guest fields: name, phone, email, WhatsApp phone, device type
    (smartphone/feature phone), table, category (VVIP/VIP/Gold/…), plus-one,
    contact method, pledge-exempt flag.
-3. Bulk actions: select guests → send invitations / reminders / mark arrived.
+3. **Guests without a phone or email are accepted** — they are imported and
+   flagged `missing_contact` instead of being rejected. The import report shows a
+   warnings table; use the **Missing contact (N)** filter and the **Add contact**
+   action to complete their details later. Phone numbers are normalised
+   (`0785…`, `065…`, `+255…` all become `255…`).
+4. Search by name/phone/table and filter by category, device type or missing
+   contact. All lists use the shared DataTable with sorting, bulk actions and a
+   rows-per-page selector (10/20/50/100/200).
+5. Bulk actions: select guests → send invitations / reminders / mark arrived.
 
 ### 4.3 Invitations & guest cards
 1. **Generate links** for the event, then **Send Invitations**.
@@ -150,11 +185,25 @@ is notified of the outcome.
    **Approve** a partly-paid guest's card, or **Withdraw approval** (§4.10).
 7. **Automatic reminders** go out before the pledge deadline and when overdue —
    you do not need to send them manually (§4.10).
+8. **Bulk payments** — use the **Bulk payment** modal to enter amounts for many
+   guests at once (select-all, live total). Each payment is recorded with method,
+   reference, notes and recorder; **Payment history** shows a searchable log with
+   stats.
+9. **Batch card sending** — select many guests, choose a channel and write an
+   embedded message, then send their check-in cards as one batch. The **Messages**
+   tab reports per-guest status and failure reason, with **Retry** and **Cancel**
+   actions.
 
 ### 4.5 Broadcast
-1. **Broadcast** tab → **New Broadcast** — pick channel (SMS/WhatsApp/Email),
-   message template, recipients, and schedule.
-2. Campaign history shows delivery status per guest.
+1. **Broadcast** tab → **New Broadcast** — pick channel (SMS/WhatsApp/Email/Telegram),
+   message template, recipients, and schedule. The composer offers **variable
+   chips** (`[fullname]`, `[checkintoken]`, `[checkinlink]`, `[qrurl]`, `[phone]`,
+   `[table]`, `[category]`, `[event]`, `[date]`, `[venue]`) with a live sample
+   preview; each is substituted per recipient.
+2. Campaign history shows delivery status per guest. SMS uses NextSMS batch
+   delivery with automatic single-send fallback if a batch is rejected.
+3. **Cleanup** — delete a campaign (removes it and its deliveries) or clear failed
+   delivery rows while keeping the history.
 
 ### 4.6 Scanner (check-in)
 1. **Scanner** — scan the guest's QR (camera) or enter the SMS code.
@@ -167,6 +216,11 @@ is notified of the outcome.
 5. **OTP gate** — if the event requires OTP, a QR scan asks for the SMS code first (§4.13).
 6. **Party size** — one card can be scanned up to the guest's `party_size` times (§4.13).
 7. **Manual override** — use the amber panel with a required reason if a guest cannot check in (§4.13).
+8. **Kiosk / POS mode** — open `/events/{id}/kiosk` on a phone for a mobile-friendly
+   door station: camera + manual scan, OTP flow, guest search, live stats, a
+   headcount clicker, walk-ins and the offline queue. Select the gate to see live
+   occupancy and a warning if a ticket was already used; sync offline scans from
+   the panel.
 
 ### 4.7 Reports
 **Reports** — summary + exportable reports (events, guests, payments, michango,
@@ -228,8 +282,10 @@ Available on events whose mode is `corporate` — open the event →
 3. **Confirm payment** — record the bank reference/proof and amount. Installments
    are allowed; the remaining balance is shown on the booking.
 4. **Passes** — once confirmed, one guest pass is created per seat, named
-   "Company — Package seat N". Check-in links are sent to the contact by email
-   or SMS.
+   "Company — Package seat N". The contact is emailed a private `/b/{token}`
+   registration link with the configured deadline. They verify their email and
+   register each attendee's name/phone/email there; credentials go directly to
+   the attendee. The link stops working after the deadline.
 5. **Tables** — assign tables to a booking (`POST /events/{eid}/bookings/{id}/tables`)
    or open shared tables (`/events/{eid}/tables/open`) that several bookings can
    use.
@@ -268,25 +324,97 @@ Use it at the door to see who is still expected and how full each table is.
    `scan_source: qr_offline` and flagged for review when they sync. Arrival
    messages are still sent after check-in.
 
+### 4.14 Ticketing, orders and box office
+Available on events with a ticketing preset — open the event → **Tickets** tab.
+
+1. **Ticket types** — create a type with name, price, quantity and sales window.
+   Inventory is tracked per type.
+2. **Public sales** — share `/tickets/{event}`. A buyer picks a type and quantity;
+   the items are held for **5 minutes** while they pay, so nothing oversells. If
+   the hold expires, inventory is released automatically.
+3. **Checkout** — mobile-money payment through the unified order layer; each paid
+   quantity issues tickets with unique numbers.
+4. **Box office** — sell at the gate from the Tickets tab (cash or mobile money)
+   with a receipt.
+5. **Orders & reconciliation** — view/filter orders, pay or cancel them, and
+   reconcile mobile-money payments in one place.
+
+### 4.15 Gates, zones, capacity and the edge hub
+Open the event → **Gates & Zones** tab.
+
+1. **Gates & zones** — create gates, assign a zone and capacity, and watch live
+   occupancy. Near-capacity warnings appear when a gate is close to full.
+2. **Staff assignment** — assign attendants to a gate and zone
+   (`POST /events/{eid}/staff/{uid}/zone`) so they only scan for their area.
+3. **Edge hub** — on a venue local network, scanners agree on used tickets even if
+   the internet drops. `POST /events/{eid}/edge/sync` replays offline scans
+   idempotently by `client_scan_id`, and `GET /edge/used-tickets` lets a scanner
+   reject a forwarded QR locally. The kiosk has a gate selector, occupancy display,
+   used-ticket warning and sync panel.
+
+### 4.16 Registration, badges and certificates
+1. **Registration** — share the public `/register/{event}` form. Applicants submit
+   their details; you approve or reject each one in the **Gates & Zones** tab.
+   Approval auto-creates a numbered badge.
+2. **Badges** — view the badge list (badge number and holder) and hand out at the door.
+3. **Certificates** — issue a certificate with a unique code; the recipient
+   verifies it at `/certificate/{code}`. Revoking makes the code invalid immediately.
+
+### 4.17 Viewer passes
+Open the event → **Viewer & Transport** tab.
+
+1. Create a viewer pass with a stream URL, price and device limit.
+2. Share `/watch/{event}` for public purchase; each pass gets a stream access code.
+3. The viewer redeems at `/watch/{event}/access`. Activation enforces the device
+   limit — a further device is rejected until you revoke an existing activation or
+   raise the limit.
+
+### 4.18 Transport (pilot)
+1. A **trip** is an event with seat inventory. Create the trip, then generate seats.
+2. Sell a seat through the unified order layer (or at the box office).
+3. At boarding, scan the seat number or ticket code. The **manifest** shows each
+   passenger, boarded time and gate.
+
+### 4.19 Attendance reconciliation and closing an event
+Open the event → **Attendance** tab.
+
+1. Every scan records its **source** (online/offline QR, OTP, code, manual
+   override, paper list, bulk import, walk-in) and **trust level**
+   (verified / reconciled / unverified), plus arrival time and gate.
+2. **Bulk import** — paste rows from a paper sign-in sheet; they are matched by
+   phone or name. Unmatched rows go to a queue you can resolve, and a whole batch
+   can be undone.
+3. **Walk-ins** — record people who arrived without a pass (a substitute guest,
+   box-office buyer or standby passenger).
+4. **Headcount** — click per gate and compare with scans; a gap flags fraud or
+   scanner failure.
+5. **Close event** — a named person signs off; attendance freezes. Thank-you
+   messages, feedback, settlements and reports then run from the frozen data.
+6. The **Attendance report** separates verified from reconciled attendance and
+   shows headcount gaps. Post-event segments (attended, no-show, ticket-holder not
+   scanned, walk-in) are available for follow-up messages.
+
 ---
 
 ## 5. Role-specific walkthroughs
 
 ### Account Admin
 Everything in §4, including event settings (§4.9), the family flow (§4.10),
-corporate packages/bookings (§4.11), the gate dashboard (§4.12) and scanner
-overrides (§4.13). Manage the team in **Settings → Users**, view **Audit** for
-the org, and configure account settings.
+corporate packages/bookings (§4.11), the gate dashboard (§4.12), scanner
+overrides (§4.13) and the extended flows in §4.14–§4.19. Manage the team in
+**Settings → Users**, view **Audit** for the org, and configure account settings.
 
 ### Event Manager
-§4.1–§4.6, plus event settings (§4.9), corporate packages/bookings (§4.11) and
-the gate dashboard (§4.12). Cannot manage team, payments, or org settings.
+§4.1–§4.6, plus event settings (§4.9), corporate packages/bookings (§4.11), the
+gate dashboard (§4.12) and the operational flows in §4.14–§4.19. Cannot manage
+team, payments, or org settings.
 
 ### Event Accountant
 1. **Events** — view events (read-only).
-2. **Michango** — add pledges, record payments, send reminders.
-3. **Payments** — view payment records.
+2. **Michango** — add pledges, record payments (including bulk), send reminders.
+3. **Payments** — view payment records and reconcile mobile-money payments.
 4. **Corporate events** — view booking invoices and the corporate report (§4.11).
+5. **Ticketing** — view orders and payments (§4.14).
 
 ### Secretary
 1. **Events** — view events.
@@ -296,9 +424,10 @@ the gate dashboard (§4.12). Cannot manage team, payments, or org settings.
 4. **Broadcast** — read campaign history (cannot send).
 
 ### Scanner Attendant
-- The app opens the **Scanner** hub directly.
+- The app opens the **Scanner** hub directly (or the mobile **kiosk/POS** view).
 - Scan QR codes or type SMS codes to check guests in.
-- Handle OTP-required scans, party-size entries and manual overrides (§4.13).
+- Handle OTP-required scans, party-size entries, manual overrides (§4.13),
+  headcounts, walk-ins and offline sync (§4.15).
 - No other menus are visible.
 
 ### Viewer
@@ -322,22 +451,29 @@ the gate dashboard (§4.12). Cannot manage team, payments, or org settings.
 
 | Problem | Fix |
 |---|---|
-| "Session expired" on return | Normal — idle logout after 2 min. Sign in again. |
+| "Session expired" on return | Normal — idle logout after the configured timeout (default 2 min). Sign in again. |
 | Card won't render / download disabled | The template has no background or is inactive — open the Card Studio, add the design, save. |
 | Can't see shared templates | They must be **Active** and **Shared** by a platform admin. |
 | Save-the-date blocked | All guests must have fully paid pledges first. |
-| Invitations "delivery failed" | Channel credentials missing on the server (Beem/Resend/WhatsApp/Telegram) — contact the platform admin. |
+| Invitations "delivery failed" | Channel credentials missing on the server (NextSMS/UniTxt/Resend/WhatsApp/Telegram) — contact the platform admin. |
 | Platform menus missing | Your role is an account role; platform access requires a platform role. |
 | QR scan says "OTP required" | Normal when the event's `otp_mode` is `all` or `feature_phone_only` — switch to SMS OTP mode and enter the code sent to the guest. |
 | "Already scanned" but the party hasn't all entered | A card can be used `party_size` times; if all entries are used, use **Manual override** with a reason. |
+| Guest has no phone/email | Import accepts them; use the **Missing contact** filter and **Add contact** to complete details. |
+| Viewer pass rejected on a second device | Device limit reached — revoke the existing activation or raise the limit in Settings. |
+| Ticket checkout expired | Holds last 5 minutes — restart the purchase; inventory is released automatically. |
+| Certificate shows invalid | It was revoked — issue a new certificate. |
+| Batch card send shows failures | Open the Messages tab for the reason; use **Retry** or **Cancel**. Common causes: missing contact or invalid phone. |
+| WhatsApp message shows only the static template | The NextSMS template must use named `personalisation` placeholders mapped in Settings; check `NEXTSMS_WHATSAPP_PLACEHOLDERS`. |
 
 ---
 
 ## 8. Security notes for administrators
 
-- Backend secrets (`BEEM_*`, `RESEND_*`, `WHATSAPP_*`, `TELEGRAM_*`, `JWT_*`,
-  `DATABASE_URL`) live **only** in `backend/.env` (gitignored, `chmod 600`).
-  Never put them in `NEXT_PUBLIC_*` variables.
+- Backend secrets (`NEXTSMS_*`, `UNITXT_*`, `RESEND_*`, `SMTP_PASSWORD`,
+  `WHATSAPP_*`, `TELEGRAM_*`, `JWT_*`, `DATABASE_URL`) live **only** in
+  `backend/.env` (gitignored, `chmod 600`). Never put them in `NEXT_PUBLIC_*`
+  variables.
 - **Secrets are write-only** — stored channel/TRA keys are returned masked as
   `********` and never shown back to the browser.
 - **Accounts lock after 5 failed logins** for 15 minutes; access tokens expire
@@ -352,3 +488,6 @@ the gate dashboard (§4.12). Cannot manage team, payments, or org settings.
   local cache, and changes you make (check-ins, pledges, payments) are queued and
   **sync automatically when you're back online**.
 - A banner shows when you're offline and how many changes are waiting to sync.
+- At a venue with an **edge hub**, scanners on the local network agree on used
+  tickets even if the internet drops; scans replay idempotently when connectivity
+  returns (§4.15).

@@ -167,17 +167,30 @@ pg_restore -U postgres -d royalentry_db --clean --if-exists royalentry.dump
 | `FRONTEND_URL` | `https://royalentry.foctek.co.tz` (used for guest QR/invite links) |
 | `CORS_ALLOWED_ORIGINS` | `https://royalentry.foctek.co.tz` (+ mobile/device origins) |
 | `JWT_SECRET` | long random string |
-| `BEEM_API_KEY` / `BEEM_SECRET_KEY` / `BEEM_SENDER_NAME` | Beem SMS |
+| `NEXTSMS_API_TOKEN` / `NEXTSMS_SENDER_ID` | NextSMS SMS (base URL `https://messaging-service.co.tz`) |
+| `UNITXT_API_TOKEN` / `UNITXT_SENDER_ID` | UniTxt SMS (optional failover) |
 | `RESEND_API_KEY` / `EMAIL_FROM` | Resend email |
+| `SMTP_HOST` / `SMTP_PORT` / `SMTP_USER` / `SMTP_PASSWORD` | SMTP email (alternative to Resend) |
 | `TELEGRAM_BOT_TOKEN` | Telegram bot |
-| `WHATSAPP_ACCESS_TOKEN` / `WHATSAPP_PHONE_NUMBER_ID` / `WHATSAPP_API_VERSION` | WhatsApp Cloud API |
+| `WHATSAPP_PROVIDER` | `nextsms` or `cloud` (Meta) |
+| `NEXTSMS_WHATSAPP_ACCOUNT` / `NEXTSMS_WHATSAPP_TEMPLATE` / `NEXTSMS_WHATSAPP_PLACEHOLDERS` | NextSMS WhatsApp (when `WHATSAPP_PROVIDER=nextsms`) |
+| `WHATSAPP_ACCESS_TOKEN` / `WHATSAPP_PHONE_NUMBER_ID` / `WHATSAPP_API_VERSION` | Meta WhatsApp Cloud API (when `WHATSAPP_PROVIDER=cloud`) |
+
+> These are the **base layer** only. Platform admins override the same keys
+> (lowercase, e.g. `nextsms_api_token`) in **Settings → Global Variables /
+> SMS Config / WhatsApp Config**; the UI values take precedence. Secrets are
+> write-only — `GET /settings/system` returns them masked as `********`.
+> Sandbox flags are forced off when `ENVIRONMENT=production`.
 
 ### `frontend-next/.env.local` (gitignored)
 
 | Variable | Production value |
 |---|---|
 | `NEXT_PUBLIC_API_URL` | unset (same-origin `/api` rewrite is used) — set only if the API is on another host |
-| `NEXT_PUBLIC_IDLE_TIMEOUT_MINUTES` | `2` |
+
+> The idle auto-logout timeout is **not** a frontend env var. Platform admins set
+> it in **Settings → Global Variables** (`idle_timeout_minutes`, default 2 min);
+> the frontend reads it from `GET /settings/public`. Scanner attendants are exempt.
 
 ---
 
