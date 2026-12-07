@@ -122,9 +122,6 @@ pub async fn edge_sync(
         .bind(batch_id).bind(event_id).bind(&payload.device_id).execute(state.db.pool()).await?;
     let mut accepted = 0; let mut duplicates = 0; let mut rejected = 0;
     for scan in &payload.scans {
-        let dup: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM entry_scans WHERE client_scan_id=$1)")
-            .bind(&scan.client_scan_id).fetch_one(state.db.pool()).await?;
-        if dup { duplicates += 1; continue; }
         let row = sqlx::query(
             r#"SELECT i.id AS invitation_id, g.id AS guest_id
                FROM invitations i JOIN guests g ON g.id=i.guest_id
@@ -135,17 +132,21 @@ pub async fn edge_sync(
             .and_then(|s| chrono::DateTime::parse_from_rfc3339(s).ok())
             .map(|d| d.with_timezone(&chrono::Utc))
             .unwrap_or_else(chrono::Utc::now);
-        sqlx::query(
+        // Atomic insert: the unique client_scan_id index decides accepted vs
+        // duplicate in one round trip, so concurrent retries cannot race.
+        let inserted: Option<Uuid> = sqlx::query_scalar(
             r#"INSERT INTO entry_scans
                    (id,event_id,guest_id,invitation_id,scanned_by_user_id,scanned_at,scan_source,notes,
                     attendance_source,trust_level,gate_id,client_scan_id)
-               VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'scanned_qr_offline','verified',$9,$10)"#,
+               VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'scanned_qr_offline','verified',$9,$10)
+               ON CONFLICT (client_scan_id) WHERE client_scan_id IS NOT NULL DO NOTHING
+               RETURNING id"#,
         ).bind(Uuid::new_v4()).bind(event_id).bind(row.try_get::<Uuid,_>("guest_id")?)
             .bind(row.try_get::<Uuid,_>("invitation_id")?).bind(a).bind(when)
             .bind(scan.scan_source.as_deref().unwrap_or("qr_offline")).bind(scan.notes.as_deref())
             .bind(scan.gate_id).bind(&scan.client_scan_id)
-            .execute(state.db.pool()).await?;
-        accepted += 1;
+            .fetch_optional(state.db.pool()).await?;
+        if inserted.is_some() { accepted += 1; } else { duplicates += 1; }
     }
     sqlx::query("UPDATE edge_sync_batches SET accepted=$2, duplicates=$3, rejected=$4 WHERE id=$1")
         .bind(batch_id).bind(accepted).bind(duplicates).bind(rejected).execute(state.db.pool()).await?;

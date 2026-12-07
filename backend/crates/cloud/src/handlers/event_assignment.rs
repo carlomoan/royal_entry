@@ -35,6 +35,55 @@ pub struct StaffAssignment {
     pub created_at: chrono::DateTime<chrono::Utc>,
 }
 
+/// Events assigned to the current user. Used by scanner attendants as their
+/// landing page after sign-in so they only see the events they staff.
+pub async fn list_my_assigned_events(
+    State(state): State<Arc<AppState>>,
+    Extension(claims): Extension<Claims>,
+) -> AppResult<Json<serde_json::Value>> {
+    let org_id = Uuid::parse_str(&claims.org_id).map_err(|_| AppError::InvalidToken)?;
+    let user_id = Uuid::parse_str(&claims.sub).map_err(|_| AppError::InvalidToken)?;
+
+    let rows = sqlx::query(
+        r#"
+        SELECT e.id, e.title, e.event_mode, e.status, e.event_date, e.event_time,
+               e.venue_name, e.guest_count_expected,
+               ea.gate_id, ea.zone, g.name AS gate_name
+        FROM event_assignments ea
+        JOIN events e ON e.id = ea.event_id
+        LEFT JOIN event_gates g ON g.id = ea.gate_id
+        WHERE ea.user_id = $1
+          AND e.organization_id = $2
+          AND e.deleted_at IS NULL
+        ORDER BY
+          CASE WHEN e.status = 'active' THEN 0 ELSE 1 END,
+          e.event_date ASC NULLS LAST
+        "#,
+    )
+    .bind(user_id)
+    .bind(org_id)
+    .fetch_all(state.db.pool())
+    .await?;
+
+    let mut events = Vec::new();
+    for row in rows {
+        events.push(serde_json::json!({
+            "id": row.try_get::<Uuid, _>("id")?,
+            "title": row.try_get::<String, _>("title")?,
+            "event_mode": row.try_get::<Option<String>, _>("event_mode").ok().flatten(),
+            "status": row.try_get::<Option<String>, _>("status").ok().flatten(),
+            "event_date": row.try_get::<chrono::NaiveDate, _>("event_date").ok().map(|d| d.to_string()),
+            "event_time": row.try_get::<Option<String>, _>("event_time").ok().flatten(),
+            "venue_name": row.try_get::<Option<String>, _>("venue_name").ok().flatten(),
+            "guest_count_expected": row.try_get::<Option<i32>, _>("guest_count_expected").ok().flatten(),
+            "gate_id": row.try_get::<Option<Uuid>, _>("gate_id").ok().flatten(),
+            "gate_name": row.try_get::<Option<String>, _>("gate_name").ok().flatten(),
+            "zone": row.try_get::<Option<String>, _>("zone").ok().flatten(),
+        }));
+    }
+    Ok(Json(serde_json::json!({ "success": true, "data": events })))
+}
+
 /// List all users assigned to a given event.
 pub async fn list_event_staff(
     State(state): State<Arc<AppState>>,

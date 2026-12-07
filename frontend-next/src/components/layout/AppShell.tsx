@@ -6,15 +6,8 @@ import Sidebar from "./Sidebar";
 import TopBar from "./TopBar";
 import CommandPalette from "./CommandPalette";
 import OfflineBanner from "./OfflineBanner";
-import { isPlatformAdmin } from "@/lib/roles";
+import { getHomePath, isPlatformAdmin } from "@/lib/roles";
 import { LogOut } from "lucide-react";
-
-function getHomePath(role?: string | null): string {
-  if (isPlatformAdmin(role)) return "/platform";
-  if (role === "scanner_attendant") return "/scanner";
-  if (role === "event_manager") return "/events";
-  return "/dashboard";
-}
 
 function Shell({ children }: { children: React.ReactNode }) {
   const { isAuthenticated, isLoading, user, isImpersonating, returnToSuperAdmin } = useAuth();

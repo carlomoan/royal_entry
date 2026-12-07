@@ -91,8 +91,12 @@
 | **Scan Stats** | `GET /events/{eid}/scan-stats` | Arrival rate, timeline chart | ✅ |
 | **Duplicate Scan Detection** | Returns `DuplicateScan` error | Toast notification | ✅ |
 | **Offline Scanning** | Offline scans send `scan_source: qr_offline`, flagged for review | Local guest cache + offline check-in queue + sync | ✅ |
-| **Kiosk / POS Mode** | Camera + manual scan, OTP, guest search, live stats, headcount clicker, walk-ins, offline queue | `/events/{id}/kiosk` mobile-friendly page | ✅ |
+| **Kiosk / POS Mode** | Camera + manual scan, OTP, guest search, live stats, headcount clicker, walk-ins, offline queue | `/events/{id}/kiosk` full-screen page; reached from the scanner's assigned-events landing | ✅ |
+| **Assigned Events for Staff** | `GET /api/v1/my/events` from `event_assignments` (gate/zone included) | `/scanner/events` — scanner role's default landing with Open Gate Kiosk | ✅ |
+| **Mobile App Downloads** | Android/iOS URLs, versions and notes via `/settings/public` | `/mobile-app` download page, linked in sidebar + scanner landing | ✅ |
 | **Edge Hub Sync** | `POST /events/{eid}/edge/sync` idempotent by `client_scan_id`; `GET /edge/used-tickets` | Kiosk gate selector, occupancy, used-ticket warning, sync panel | ✅ |
+| **Flutter/SQLite Sync Pull** | `GET /api/v1/sync/pull?since=<ISO>&event_id=<uuid>` — incremental events/guests/invitations/gates/ticket_types scoped to assigned events, returns cursor | Backend API for the Flutter app's local SQLite refresh | ✅ |
+| **Idempotent Batch Push** | `POST /api/v1/sync/push` — `mobile_sync_mutations` ledger claims `(device_id, client_id)` atomically with the write; per-item accepted/duplicate/rejected results | Backend API for fast one-request sync from Flutter | ✅ |
 
 ## 5. Michango (Pledge/Contribution)
 
@@ -248,6 +252,26 @@
 ---
 
 ## 17. Recent Updates (2026-11-21 → 2026-12-03)
+
+### Scanner assigned-event landing & mobile app page (2026-12-03)
+- ✅ Scanner Attendants now land on `/scanner/events` after sign-in (`getHomePath`
+  in `roles.ts`, shared with the login redirect). It lists only the events they
+  are assigned to via `GET /api/v1/my/events` (from `event_assignments`, including
+  gate/zone), each with an **Open Gate Kiosk** button. Kiosk pages render through
+  `KioskShell` — auth guard only, no sidebar/top bar/footer.
+- ✅ The kiosk header has a role-aware back button (returns scanners to their
+  assigned events) and a **Sign out** button for shared devices.
+- ✅ New `/mobile-app` page lets clients download the Android APK and iOS build.
+  URLs, versions and notes are configured in system settings and exposed through
+  `GET /settings/public`; linked from the account sidebar and scanner landing.
+- ✅ Mobile apps are **Flutter with local SQLite**. Added `GET /api/v1/sync/pull`
+  for cursor-based incremental refresh of assigned events, guests, invitations,
+  gates and ticket types, and `POST /api/v1/sync/push` for one-request batch
+  writes. Migration `0052` adds the `mobile_sync_mutations` ledger: the
+  `(device_id, client_id)` claim and the mutation are committed in one transaction,
+  so retries are duplicates, never double-applied. Scans also carry the ID as
+  `client_scan_id` on the older `POST /events/{eid}/edge/sync` path, whose insert
+  is now atomic (`ON CONFLICT DO NOTHING`) instead of check-then-insert.
 
 ### Event modes & settings
 - ✅ `events.event_mode` = `family` | `corporate`; `EventSettingsEditor.tsx` in the event Overview tab configures card-issuing policy (`family_approval` / `full_payment` / `min_percent` + `min_percent` + `card_issue_at`), Gate OTP (`otp_mode` = all / feature_phone_only / off, ordered `otp_channels` sms/whatsapp/email), family pledge minimums + timestamped pledge deadline + payment instructions, general parking instructions, and per-class parking variants (`GET/POST/DELETE /events/{eid}/parking-variants`).

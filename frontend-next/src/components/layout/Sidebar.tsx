@@ -6,7 +6,7 @@ import {
   LayoutDashboard, CalendarDays, CreditCard, BarChart3, ScrollText,
   Settings, Building2, Package, Users, Palette, MessageSquare,
   ChevronLeft, ChevronRight, LogOut, UserCircle,
-  ScanLine, Sparkles, Gauge, QrCode, FileText,
+  ScanLine, Sparkles, Gauge, QrCode, FileText, Smartphone,
 } from "lucide-react";
 import BrandLogo from "@/components/brand/BrandLogo";
 import { useAuth } from "@/lib/auth";
@@ -59,6 +59,7 @@ const ACCOUNT_NAV: NavSection[] = [
       { href: "/dashboard", icon: LayoutDashboard, label: "Dashboard" },
       { href: "/events", icon: CalendarDays, label: "Events", permission: "events:read" },
       { href: "/scanner", icon: ScanLine, label: "Scanner", permission: "scanner:read" },
+      { href: "/mobile-app", icon: Smartphone, label: "Mobile App" },
       // ✅ NEW: Guest QR Management link for Account Admins/Event Managers
       { href: "/guests/qr-management", icon: QrCode, label: "Guest QR Codes", permission: "invitations:read" },
     ],

@@ -616,7 +616,9 @@ pub async fn get_public_settings(
 ) -> AppResult<Json<serde_json::Value>> {
     let rows = sqlx::query_as::<_, (String, serde_json::Value)>(
         "SELECT setting_key, setting_value FROM system_settings \
-         WHERE setting_key IN ('idle_timeout_minutes','app_name','support_email')",
+         WHERE setting_key IN ('idle_timeout_minutes','app_name','support_email', \
+         'android_app_url','ios_app_url','android_app_version','ios_app_version', \
+         'app_download_notes')",
     )
     .fetch_all(&*state.db.pool())
     .await

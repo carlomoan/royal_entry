@@ -76,3 +76,12 @@ export function can(role: string | undefined | null, permission: string): boolea
   // Check for exact match or wildcard (e.g., "events:*" matches "events:read")
   return allowed.some((p) => p === permission || p === `${resource}:*`);
 }
+
+/** Landing page after sign-in. Scanner attendants go straight to the gate kiosk. */
+export function getHomePath(role?: string | null): string {
+  const r = normalizeRole(role);
+  if (isPlatformAdmin(r)) return "/platform";
+  if (r === "scanner_attendant") return "/scanner/events";
+  if (r === "event_manager") return "/events";
+  return "/dashboard";
+}

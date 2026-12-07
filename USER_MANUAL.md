@@ -23,7 +23,7 @@ main workflows.
 | **Event Manager** | Own organization | Create/manage events, guests, invitations, cards, broadcast |
 | **Event Accountant** | Own organization | View events; manage michango (pledges/payments) and payments |
 | **Secretary** | Own organization | View events; manage guests and invitations; read broadcasts |
-| **Scanner Attendant** | Own organization | The Scanner hub only — QR/SMS check-in at the door |
+| **Scanner Attendant** | Own organization | Full-screen Gate Kiosk only — QR/SMS check-in at the door |
 | **Viewer** | Own organization | Read-only: events and reports |
 
 > Platform roles see the **Platform** menu (Accounts, Plans, Users, Card Templates,
@@ -39,7 +39,8 @@ main workflows.
 
 1. Open https://royalentry.foctek.co.tz and click **Sign in**.
 2. Enter your **username/email** and **password**.
-3. You land on the **Dashboard** (or the Scanner hub for Scanner Attendants).
+3. You land on the **Dashboard**. Scanner Attendants land on their **My Events**
+   page (no sidebar) — see §5.
 
 If you see *"Your session expired due to inactivity"*, simply sign in again —
 this is the automatic idle-logout protecting your account.
@@ -212,15 +213,15 @@ is notified of the outcome.
    you can keep checking guests in with no connection. Offline check-ins are
    recorded locally and **sync automatically when you're back online** (a banner
    shows the pending count). OTP verification needs a connection.
-4. Scanner Attendants land directly on the Scanner hub.
+4. Scanner Attendants land on their assigned-events page, then open the kiosk (§5).
 5. **OTP gate** — if the event requires OTP, a QR scan asks for the SMS code first (§4.13).
 6. **Party size** — one card can be scanned up to the guest's `party_size` times (§4.13).
 7. **Manual override** — use the amber panel with a required reason if a guest cannot check in (§4.13).
-8. **Kiosk / POS mode** — open `/events/{id}/kiosk` on a phone for a mobile-friendly
+8. **Kiosk / POS mode** — `/events/{id}/kiosk` is a full-screen, mobile-friendly
    door station: camera + manual scan, OTP flow, guest search, live stats, a
    headcount clicker, walk-ins and the offline queue. Select the gate to see live
    occupancy and a warning if a ticket was already used; sync offline scans from
-   the panel.
+   the panel. Scanner Attendants are taken here automatically after sign-in.
 
 ### 4.7 Reports
 **Reports** — summary + exportable reports (events, guests, payments, michango,
@@ -424,7 +425,13 @@ team, payments, or org settings.
 4. **Broadcast** — read campaign history (cannot send).
 
 ### Scanner Attendant
-- The app opens the **Scanner** hub directly (or the mobile **kiosk/POS** view).
+- After sign-in you land on **My Events** — a full-screen page (no sidebar, top
+  bar or footer) listing only the events an event manager has assigned to you.
+  Each card shows the date, venue, expected guests and your gate/zone.
+- Tap **Open Gate Kiosk** on the event at your door. The kiosk is also full-screen;
+  the back arrow returns to My Events, and a **Sign out** button sits in the
+  header for shared devices.
+- **Get the app** on the My Events header opens the mobile download page (§10).
 - Scan QR codes or type SMS codes to check guests in.
 - Handle OTP-required scans, party-size entries, manual overrides (§4.13),
   headcounts, walk-ins and offline sync (§4.15).
@@ -491,3 +498,36 @@ team, payments, or org settings.
 - At a venue with an **edge hub**, scanners on the local network agree on used
   tickets even if the internet drops; scans replay idempotently when connectivity
   returns (§4.15).
+
+## 10. Mobile app downloads
+
+Open **Mobile App** in the sidebar (or **Get the app** on the scanner's My Events
+page) to reach `/mobile-app`. It offers the **Android APK** and **iOS** build with
+the current version numbers and any release notes. If a build has not been
+published yet, the page says so instead of showing a broken link.
+
+1. Install the app on your phone.
+2. Sign in with your RoyalEntry account.
+3. Scanner staff see only the events assigned to them.
+4. Open an event, then tap **Open Gate Kiosk** to start scanning.
+
+Platform admins publish builds by setting `android_app_url`, `ios_app_url`,
+`android_app_version`, `ios_app_version` and `app_download_notes` in **Settings →
+Global Variables**. These are non-sensitive and are exposed to the browser via
+`GET /settings/public`; never put secrets in them.
+
+The apps are built with **Flutter** and keep a local **SQLite** copy of the data
+they need at the gate. Saving is instant because the app writes to SQLite first;
+syncing to PostgreSQL happens in the background in two steps:
+
+1. A cursor-based pull (`GET /api/v1/sync/pull?since=<ISO>`) refreshes assigned
+   events, guests, invitations, gates and ticket types.
+2. Queued scans are pushed in **one batch** with `POST /api/v1/sync/push`. Every
+   item carries a client-generated `client_id`; the server records it in a ledger
+   in the same transaction as the check-in, so a retry is acknowledged as a
+   duplicate and never double-counts attendance. The response reports each item
+   as accepted, duplicate or rejected, letting the app clear only what succeeded.
+
+Scans also carry that ID as `client_scan_id` on the older edge-sync path, which
+is now atomic as well. If a scan is rejected (for example the invitation is not
+found), fix the data and generate a **new** `client_id` before retrying.

@@ -7,6 +7,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { AuthProvider } from "@/lib/auth";
 import { Component, useState, type ReactNode } from "react";
 import AppShell from "@/components/layout/AppShell";
+import KioskShell from "@/components/layout/KioskShell";
 import IdleSessionTimeout from "@/components/auth/IdleSessionTimeout";
 
 // Disable SSR for the entire app — auth state depends on localStorage
@@ -61,6 +62,13 @@ export default function App({ Component, pageProps }: AppProps) {
     router.pathname.startsWith("/register/") ||
     router.pathname.startsWith("/certificate/");
 
+  // Gate kiosks and the scanner's assigned-events landing are full-screen:
+  // auth guard only, no sidebar or top bar.
+  const isKiosk =
+    router.pathname === "/scanner/events" ||
+    router.pathname === "/scanner/kiosk" ||
+    router.pathname.endsWith("/kiosk");
+
   return (
     <AppErrorBoundary>
       <NoSSR>
@@ -69,6 +77,10 @@ export default function App({ Component, pageProps }: AppProps) {
             <IdleSessionTimeout />
             {isLogin || isPublicGuestPage ? (
               <Component {...pageProps} />
+            ) : isKiosk ? (
+              <KioskShell>
+                <Component {...pageProps} />
+              </KioskShell>
             ) : (
               <AppShell>
                 <Component {...pageProps} />

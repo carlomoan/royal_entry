@@ -1,20 +1,20 @@
 "use client";
 
 // Gate kiosk / POS mode. Reuses the scanner endpoints and the offline scanner
-// cache; all state is local to this page so it can be dropped into the AppShell
-// without touching shared files.
+// cache. Rendered full-screen by KioskShell (no sidebar or top bar).
 
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  AlertTriangle, ArrowLeft, Camera, CameraOff, CheckCircle2, Clock, MapPin,
+  AlertTriangle, ArrowLeft, Camera, CameraOff, CheckCircle2, Clock, LogOut, MapPin,
   Minus, Plus, QrCode, RefreshCw, Save, ScanLine, Search, ShieldCheck, UserPlus,
   Users, Wifi, WifiOff, XCircle,
 } from "lucide-react";
 import toast from "react-hot-toast";
 import jsQR from "jsqr";
 import api from "@/lib/api";
+import { useAuth } from "@/lib/auth";
 import { flushQueue, getQueue, isOnline, type QueuedRequest } from "@/lib/offline";
 import {
   findGuestByLink, getOfflineArrivals, isAlreadyArrivedOffline,
@@ -189,6 +189,8 @@ export default function EventKioskPage() {
   const router = useRouter();
   const id = router.query.id as string | undefined;
   const qc = useQueryClient();
+  const { user: kioskUser, logout: kioskLogout } = useAuth();
+  const isScanner = kioskUser?.role === "scanner_attendant";
 
   const [tab, setTab] = useState<"scan" | "guests" | "gate">("scan");
   const [gate, setGate] = useState<string>(() =>
@@ -815,15 +817,16 @@ export default function EventKioskPage() {
   ];
 
   return (
-    <div className="-m-6 min-h-[calc(100vh-9rem)] bg-navy-950 text-white">
-      <div className="mx-auto flex min-h-[calc(100vh-9rem)] w-full max-w-6xl flex-col gap-4 px-4 py-4 sm:px-6 sm:py-6">
+    <div className="min-h-screen bg-navy-950 text-white">
+      <div className="mx-auto flex min-h-screen w-full max-w-6xl flex-col gap-4 px-4 py-4 sm:px-6 sm:py-6">
         {/* Header */}
         <header className="flex flex-wrap items-center gap-3">
           <button
             type="button"
-            onClick={() => router.push(`/events/${id ?? ""}`)}
+            onClick={() => router.push(isScanner ? "/scanner/events" : `/events/${id ?? ""}`)}
             className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-white/10 text-white transition hover:bg-white/20"
-            aria-label="Back to event"
+            aria-label={isScanner ? "Switch event" : "Back to event"}
+            title={isScanner ? "Switch event" : "Back to event"}
           >
             <ArrowLeft className="h-6 w-6" />
           </button>
@@ -848,6 +851,17 @@ export default function EventKioskPage() {
               </span>
             )}
           </div>
+          {isScanner && (
+            <button
+              type="button"
+              onClick={kioskLogout}
+              className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-white/10 text-white transition hover:bg-white/20"
+              aria-label="Sign out"
+              title="Sign out"
+            >
+              <LogOut className="h-5 w-5" />
+            </button>
+          )}
         </header>
 
         {/* Gate selection */}

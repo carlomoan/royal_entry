@@ -51,7 +51,7 @@ Deploy: `./deploy.sh` at the repo root (pull from GitHub → build → restart).
 ## Database
 
 PostgreSQL. Migrations live in `backend/migrations/` and run automatically on
-startup via sqlx (currently up to `0051`). Notable: `0006` (settings/audit),
+startup via sqlx (currently up to `0052`). Notable: `0006` (settings/audit),
 `0025` (card template visibility), `0026` (invoice voided_at), `0027` (invoice
 tax), `0028` (telegram_chat_id + email templates), `0029` (org_subscriptions
 notes fix), `0030` (account security), `0031` (guest email verification),
@@ -64,7 +64,8 @@ pledge template), `0035` (event modes & card issuing), `0036` (arrival messages
 `0045` (event colours & card batches), `0046` (attendance reconciliation),
 `0047` (unified orders/tickets), `0048` (gates/zones/registration/edge),
 `0049` (viewer passes & transport), `0050` (feature catalogue),
-`0051` (certificates). **sqlx migration versions must be unique** — a duplicate
+`0051` (certificates), `0052` (mobile sync idempotency ledger). **sqlx migration
+versions must be unique** — a duplicate
 version fails startup with `VersionMismatch(N)`.
 
 `VersionMismatch(N)` also means the applied checksum in `_sqlx_migrations` no
@@ -93,6 +94,23 @@ the metadata is safe) — never rename the files back, or production will break.
   `frontend-next/src/lib/cache.ts` (GET read cache) + `scannerOffline.ts`
   (offline scanning). Works in browser and the Tauri desktop app. Edge hub sync
   (`POST /events/{eid}/edge/sync`) is idempotent by `client_scan_id`.
+- Mobile apps are **Flutter with local SQLite**, syncing to PostgreSQL. The
+  protocol is: `GET /api/v1/my/events` (assigned events) → `GET /api/v1/sync/pull?since=<ISO>`
+  (incremental snapshot of events/guests/invitations/gates/ticket_types, scoped to
+  assigned events, returns a `cursor`) → local SQLite writes → push queued scans
+  in one batch with `POST /api/v1/sync/push` using a client-generated `client_id`.
+  The `mobile_sync_mutations` ledger claims `(device_id, client_id)` atomically in
+  the same transaction as the write, so retries are acknowledged as duplicates.
+  Scans also carry that ID as `client_scan_id` for the older `POST /events/{eid}/edge/sync`
+  path. Never add a new sync path that is not idempotent on a client-generated key.
+- Gate kiosk: `/events/{id}/kiosk` renders through `KioskShell` (auth guard only,
+  no sidebar/top bar). `scanner_attendant` lands on `/scanner/events` by default
+  via `getHomePath()` in `roles.ts` — that page lists only the events assigned to
+  them (`GET /api/v1/my/events`, from `event_assignments`) with an **Open Gate
+  Kiosk** button. Keep `getHomePath` shared between `AppShell` and the login
+  redirect. `/mobile-app` is the client download page for the Android APK / iOS
+  build; its URLs come from non-sensitive `system_settings` exposed by
+  `GET /settings/public`.
 - Outbound channels are configured in one place: `services/channels.rs`.
   Env values are the base layer; the Settings UI overrides them via
   `system_settings` (same keys, lowercase). SMS providers are **NextSMS and

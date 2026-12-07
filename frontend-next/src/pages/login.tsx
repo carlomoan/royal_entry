@@ -8,6 +8,7 @@ import { z } from "zod";
 import toast from "react-hot-toast";
 import { User, Lock, Crown, ShieldCheck, Zap, CalendarDays } from "lucide-react";
 import { useAuth } from "@/lib/auth";
+import { getHomePath } from "@/lib/roles";
 import { Button, Input } from "@/components/ui";
 
 const schema = z.object({
@@ -24,7 +25,7 @@ const features = [
 
 export default function LoginPage() {
   const router = useRouter();
-  const { login, isAuthenticated } = useAuth();
+  const { login, isAuthenticated, user } = useAuth();
   const [isLoading, setIsLoading] = useState(false);
   const [expiredNotice] = useState<string | null>(() => {
     if (typeof window === "undefined") return null;
@@ -34,8 +35,8 @@ export default function LoginPage() {
   });
 
   useEffect(() => {
-    if (isAuthenticated) router.replace("/dashboard");
-  }, [isAuthenticated, router]);
+    if (isAuthenticated) router.replace(getHomePath(user?.role));
+  }, [isAuthenticated, user?.role, router]);
 
   const {
     register,

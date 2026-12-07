@@ -155,7 +155,15 @@ pub fn create_router(state: Arc<AppState>) -> Router {
     // ── Auth routes (any authenticated user) ──────────────────────────────────
     let auth_routes = Router::new()
         .route("/api/v1/auth/me", get(auth::get_current_user))
-        .route("/api/v1/auth/change-password", post(auth::change_password));
+        .route("/api/v1/auth/change-password", post(auth::change_password))
+        // Events the current user is assigned to (scanner/staff landing page).
+        .route(
+            "/api/v1/my/events",
+            get(event_assignment::list_my_assigned_events),
+        )
+        // Incremental pull + idempotent batch push for the Flutter/SQLite client.
+        .route("/api/v1/sync/pull", get(crate::handlers::sync::pull))
+        .route("/api/v1/sync/push", post(crate::handlers::sync::push));
 
     // ── Event routes ──────────────────────────────────────────────────────────
     let event_routes = Router::new()

@@ -30,6 +30,7 @@ pub mod rbac;
 pub mod reports;
 pub mod scanner;
 pub mod settings;
+pub mod sync;
 pub mod telegram;
 pub mod templates;
 pub mod transport;
