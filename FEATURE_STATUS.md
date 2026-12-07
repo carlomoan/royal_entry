@@ -121,6 +121,7 @@
 | **Unified Channels** | `services/channels.rs` — NextSMS/UniTxt SMS, Resend/SMTP email, Telegram, NextSMS/Meta WhatsApp | Channel config in Settings | ✅ |
 | **Message Audit Logs** | `message_logs` table + handlers | Delivery logs page | ✅ |
 | **Message Templates** | `message_templates` table + CRUD | Templates page | ✅ |
+| **SMS Templates** | Built-in overrides `invitation`, `checkin_card`, `pledge_reminder`; Handlebars variables incl. `{{pledge_deadline}}`, `{{payment_instructions}}`, `{{pledged_amount}}`, `{{amount_remaining}}` | `/sms-templates` editor with variable chips, Unicode segment counter, live preview | ✅ |
 | **SMS Integration** | NextSMS v2 batch (`/text/multi`) + single-send fallback, UniTxt; sandbox previews in `sandbox_messages` | Messages tab shows recipient, token and QR link | ✅ (live needs credentials) |
 | **WhatsApp Integration** | NextSMS named `personalisation` placeholders or Meta Cloud; sandbox previews | Messages tab shows recipient, token and QR link | ✅ (live needs credentials) |
 | **WhatsApp Template Editor** | Insert any supported event variable; saved `whatsapp_checkin_card_body` consumed by backend | Variable chips + live preview | ✅ |
@@ -252,6 +253,23 @@
 ---
 
 ## 17. Recent Updates (2026-11-21 → 2026-12-03)
+
+### WhatsApp card preview fix (2026-12-03)
+- ✅ Removed the dead card-layout designer from `/events/{id}/whatsapp-preview`. It
+  only wrote to `localStorage` and was never used by card rendering or delivery.
+- ✅ The page now previews the **actual** card image via `/api/render-card` (the
+  same renderer used for WhatsApp/email delivery), with a link to Card Studio
+  where the real `theme_config.field_positions` layout is edited.
+
+### Swahili pledge reminder SMS (2026-12-03)
+- ✅ Added `pledge_reminder` as a special SMS template name. Both manual and
+  automatic reminders now render it with real values: `{{guest_name}}`,
+  `{{event_title}}`, `{{pledge_deadline}}` (dd/mm/yyyy), `{{payment_instructions}}`
+  (bank/M-Pesa/account name from event settings), `{{pledged_amount}}`,
+  `{{amount_remaining}}` and `{{organization_name}}`.
+- ✅ Operator-entered reminder text is now rendered with the same variables too;
+  previously it was sent verbatim with no substitution. Built-in text remains the
+  fallback when no template exists.
 
 ### Scanner assigned-event landing & mobile app page (2026-12-03)
 - ✅ Scanner Attendants now land on `/scanner/events` after sign-in (`getHomePath`
@@ -413,7 +431,7 @@
 
 ### Card actions & designer (2026-11-25)
 - ✅ `issue-card` now returns the real check-in link, human entry code and public QR URL; the Michango tab shows them in a modal with Send/View actions. `View Card` deep-links to the check-in tab. Guest card page has a QR fallback when no template is assigned.
-- ✅ Check-in emails embed the QR image inline (`email_card`) and the preview records the same HTML. WhatsApp preview page has a draggable/resizable/colour-changeable card layout designer persisted in localStorage.
+- ✅ Check-in emails embed the QR image inline (`email_card`) and the preview records the same HTML. (The earlier localStorage-only card layout designer on the WhatsApp preview page was removed — see 2026-12-03 update.)
 - ✅ Added a diagnostic React error boundary in `_app.tsx` so render failures show the actual error message instead of the generic "Something Went Wrong" page.
 
 ### Billing, roles & DB hardening (2026-11-25)

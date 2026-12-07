@@ -16,13 +16,18 @@ interface SmsTemplate {
 }
 
 const BODY_ID = "sms-template-body";
-const SPECIAL_NAMES = ["invitation", "checkin_card"];
+const SPECIAL_NAMES = ["invitation", "checkin_card", "pledge_reminder"];
 const VARIABLES = [
   "{{guest_name}}",
   "{{event_title}}",
   "{{event_date}}",
   "{{venue}}",
   "{{pledge_range}}",
+  "{{pledge_deadline}}",
+  "{{payment_instructions}}",
+  "{{pledged_amount}}",
+  "{{amount_remaining}}",
+  "{{organization_name}}",
   "{{invitation_link}}",
   "{{check_in_link}}",
   "{{entry_code}}",
@@ -35,6 +40,11 @@ const SAMPLE_VARIABLES = {
   event_date: "15 March 2026",
   venue: "Grand Hall, Dar es Salaam",
   pledge_range: "TSh 50,000 – 200,000",
+  pledge_deadline: "05/12/2026",
+  payment_instructions: "Bank NMB 61810086553, M-PESA No: 0750317517, Majina kamili ni HASSANHEMED ABDALLAH",
+  pledged_amount: "TZS 200,000",
+  amount_remaining: "TZS 50,000",
+  organization_name: "RoyalEntry",
   invitation_link: "https://royalentry.app/invitation/demo",
   check_in_link: "https://royalentry.app/checkin/demo",
   entry_code: "RE-2026-0042",
@@ -253,9 +263,11 @@ export default function SmsTemplatesPage() {
         <div>
           <h1 className="text-2xl font-bold text-slate-900">SMS Templates</h1>
           <p className="text-sm text-slate-500">
-            SMS templates used for invitations and check-in cards. Name a template{" "}
-            <code className="rounded bg-slate-100 px-1 py-0.5 text-xs">invitation</code> or{" "}
-            <code className="rounded bg-slate-100 px-1 py-0.5 text-xs">checkin_card</code> to
+            SMS templates used for invitations, check-in cards and pledge reminders.
+            Name a template{" "}
+            <code className="rounded bg-slate-100 px-1 py-0.5 text-xs">invitation</code>,{" "}
+            <code className="rounded bg-slate-100 px-1 py-0.5 text-xs">checkin_card</code> or{" "}
+            <code className="rounded bg-slate-100 px-1 py-0.5 text-xs">pledge_reminder</code> to
             customise those messages.
           </p>
         </div>
@@ -271,9 +283,13 @@ export default function SmsTemplatesPage() {
             <p className="font-semibold text-slate-900">Special template names</p>
             <p className="mt-1">
               The backend uses SMS templates named exactly{" "}
-              <code className="font-semibold">invitation</code> and{" "}
-              <code className="font-semibold">checkin_card</code> when present. If either is
-              missing, the built-in message is used instead.
+              <code className="font-semibold">invitation</code>,{" "}
+              <code className="font-semibold">checkin_card</code> and{" "}
+              <code className="font-semibold">pledge_reminder</code> when present. If one is
+              missing, the built-in message is used instead. Pledge reminders can use{" "}
+              <code className="font-semibold">{"{{pledge_deadline}}"}</code> and{" "}
+              <code className="font-semibold">{"{{payment_instructions}}"}</code> from the
+              event's settings.
             </p>
           </div>
         </div>
@@ -287,8 +303,8 @@ export default function SmsTemplatesPage() {
             <MessageSquare className="h-10 w-10 text-slate-300" />
             <p className="text-sm font-semibold text-slate-700">No SMS templates yet</p>
             <p className="max-w-md text-sm text-slate-500">
-              Create a template named <code>invitation</code> or <code>checkin_card</code> to
-              override the built-in invitation and check-in card messages. You can also add
+              Create a template named <code>invitation</code>, <code>checkin_card</code> or{" "}
+              <code>pledge_reminder</code> to override the built-in messages. You can also add
               templates for any other SMS message.
             </p>
             <Button size="sm" onClick={openCreate}>
@@ -323,7 +339,7 @@ export default function SmsTemplatesPage() {
             onChange={(event) => setName(event.target.value)}
             placeholder="invitation"
             required
-            hint='Use "invitation" or "checkin_card" to override the built-in messages.'
+            hint='Use "invitation", "checkin_card" or "pledge_reminder" to override built-in messages.'
           />
           <div>
             <p className="mb-2 text-xs font-semibold text-slate-600">Insert a variable at the cursor</p>

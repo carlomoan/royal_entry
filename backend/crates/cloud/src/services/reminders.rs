@@ -79,26 +79,35 @@ pub async fn process_automatic_reminders(state: &Arc<AppState>) -> AppResult<u64
                 continue;
             }
 
-            let deadline_text = deadline.format("%d/%m saa %H:%M").to_string();
-            let mut text = format!(
-                "Ndugu {}, mchango wako umebaki TZS {}. Mwisho: {}.",
-                name,
-                outstanding,
-                deadline_text
-            );
-            // Fetch payment instructions (e.g. lipa number) from the event.
-            let pay: Option<String> = sqlx::query_scalar(
-                "SELECT payment_instructions FROM events WHERE id = $1",
+            let deadline_text = deadline.format("%d/%m/%Y").to_string();
+            // Fetch the event title and payment instructions (e.g. lipa number)
+            // so a saved `pledge_reminder` SMS template can use real values.
+            let (event_title, pay): (String, Option<String>) = sqlx::query_as(
+                "SELECT title, payment_instructions FROM events WHERE id = $1",
             )
             .bind(event_id)
-            .fetch_optional(&*state.db.pool())
+            .fetch_one(&*state.db.pool())
             .await
-            .ok()
-            .flatten();
-            if let Some(pay) = pay.filter(|p| !p.trim().is_empty()) {
-                text.push(' ');
-                text.push_str(pay.trim());
-            }
+            .unwrap_or_else(|_| ("your event".to_string(), None));
+            let pay_text = pay.unwrap_or_default();
+            let vars = json!({
+                "guest_name": name,
+                "event_title": event_title,
+                "pledge_deadline": deadline_text,
+                "payment_instructions": pay_text,
+                "pledged_amount": format!("TZS {}", pledged),
+                "amount_remaining": format!("TZS {}", outstanding),
+                "organization_name": "RoyalEntry",
+            });
+            let default_text = format!(
+                "Ndugu {}, mchango wako umebaki TZS {}. Mwisho: {}. {}",
+                name, outstanding, deadline_text, pay_text
+            );
+            let mut text = crate::services::templates::render_sms_template(
+                &state.db.pool(), org_id, "pledge_reminder", &vars,
+            )
+            .await
+            .unwrap_or(default_text);
             if text.chars().count() > 160 {
                 text = text.chars().take(157).collect::<String>() + "...";
             }

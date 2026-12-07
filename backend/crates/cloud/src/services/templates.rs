@@ -169,9 +169,15 @@ pub async fn render_sms_template(
     .ok()
     .flatten();
     let body = body?;
+    render_sms_body(&body, vars)
+}
+
+/// Render an arbitrary SMS body (saved template or operator-entered custom text)
+/// with Handlebars. Missing variables render as empty so a send never fails.
+pub fn render_sms_body(body: &str, vars: &Value) -> Option<String> {
     let mut hbs = Handlebars::new();
-    hbs.set_strict_mode(false); // missing variables render as empty, never fail a send
-    hbs.render_template(&body, vars).ok()
+    hbs.set_strict_mode(false);
+    hbs.render_template(body, vars).ok()
 }
 
 /// Render a channel-specific message template (whatsapp/telegram) saved from

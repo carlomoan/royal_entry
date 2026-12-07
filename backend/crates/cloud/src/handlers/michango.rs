@@ -445,16 +445,47 @@ pub async fn send_reminders(
     .await?;
 
     let messaging = MessagingService::with_channels(state.channels.clone());
+    let payment_instructions: Option<String> = sqlx::query_scalar(
+        "SELECT payment_instructions FROM events WHERE id = $1",
+    )
+    .bind(event_id)
+    .fetch_optional(state.db.pool())
+    .await?
+    .flatten();
     let mut sent = 0_i64;
     let mut failed = 0_i64;
 
     for recipient in recipients {
         let outstanding = (recipient.pledged_amount - recipient.amount_paid).max(0);
+        let deadline_text = recipient
+            .payment_deadline
+            .map(|d| d.format("%d/%m/%Y").to_string())
+            .unwrap_or_default();
+        let vars = json!({
+            "guest_name": recipient.full_name,
+            "event_title": event.title,
+            "pledge_deadline": deadline_text,
+            "payment_instructions": payment_instructions.clone().unwrap_or_default(),
+            "pledged_amount": format!("TZS {}", recipient.pledged_amount),
+            "amount_remaining": format!("TZS {}", outstanding),
+            "organization_name": "RoyalEntry",
+        });
         let default_message = match recipient.payment_deadline {
             Some(deadline) => format!("Hello {}, this is a RoyalEntry michango reminder. Outstanding amount: TZS {}. Payment deadline: {}.", recipient.full_name, outstanding, deadline),
             None => format!("Hello {}, this is a RoyalEntry michango reminder. Outstanding amount: TZS {}.", recipient.full_name, outstanding),
         };
-        let message = custom_message.clone().unwrap_or(default_message);
+        // Priority: operator-entered text → saved `pledge_reminder` SMS template
+        // → built-in text. All Swahili templates can use the variables above.
+        let mut message = custom_message
+            .as_deref()
+            .and_then(|body| crate::services::templates::render_sms_body(body, &vars));
+        if message.is_none() {
+            message = crate::services::templates::render_sms_template(
+                state.db.pool(), org_id, "pledge_reminder", &vars,
+            )
+            .await;
+        }
+        let message = message.unwrap_or(default_message);
         let channel = match recipient.contact_method.as_str() {
             "sms" => "sms",
             "email" => "email",

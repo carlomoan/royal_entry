@@ -185,7 +185,21 @@ is notified of the outcome.
 6. **Family events** — under the event's card-issuing policy you can **Issue card**,
    **Approve** a partly-paid guest's card, or **Withdraw approval** (§4.10).
 7. **Automatic reminders** go out before the pledge deadline and when overdue —
-   you do not need to send them manually (§4.10).
+   you do not need to send them manually (§4.10). To send a Swahili reminder like
+   the example below, create an SMS template named `pledge_reminder` in **SMS
+   Templates** and fill in the event's **Payment instructions** and **Pledge
+   deadline** in Event Settings (§4.9). Both automatic and manual reminders then
+   use that template:
+
+   ```
+   Mpendwa, {{guest_name}}, Tunakumbusha kuhusu mchango wa {{event_title}}.
+   Mwisho wa mchango ni {{pledge_deadline}}. Tunapokea mchango kupitia:
+   {{payment_instructions}}
+   ```
+
+   Other variables: `{{pledged_amount}}`, `{{amount_remaining}}`,
+   `{{organization_name}}`. Custom reminder text you type in the Reminder modal
+   is rendered with these variables too.
 8. **Bulk payments** — use the **Bulk payment** modal to enter amounts for many
    guests at once (select-all, live total). Each payment is recorded with method,
    reference, notes and recorder; **Payment history** shows a searchable log with
