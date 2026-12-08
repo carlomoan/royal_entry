@@ -545,3 +545,9 @@ syncing to PostgreSQL happens in the background in two steps:
 Scans also carry that ID as `client_scan_id` on the older edge-sync path, which
 is now atomic as well. If a scan is rejected (for example the invitation is not
 found), fix the data and generate a **new** `client_id` before retrying.
+
+The client app is a **gate scanner only**: sign in, see only the events assigned
+to you, open the kiosk, then scan a QR with the camera or type the entry code.
+It handles OTP-required scans and queues check-ins locally when offline. Adding
+guests, confirming attendance details and reading reports are done in the main
+RoyalEntry web UI, not in the app.

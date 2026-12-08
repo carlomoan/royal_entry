@@ -94,6 +94,12 @@ the metadata is safe) — never rename the files back, or production will break.
   `frontend-next/src/lib/cache.ts` (GET read cache) + `scannerOffline.ts`
   (offline scanning). Works in browser and the Tauri desktop app. Edge hub sync
   (`POST /events/{eid}/edge/sync`) is idempotent by `client_scan_id`.
+- The client mobile app lives in `apps/mobile/flutter/` (Flutter + Dart). It is
+  **gate scanning only**: sign-in → `GET /my/events` (assigned events) → kiosk
+  with camera QR + manual code entry, OTP flow and an offline SQLite scan queue.
+  Guest management, attendance confirmation and reports stay in the Next.js UI.
+  Run `flutter analyze` there; `FLUTTER_GIT_URL=/home/andrew/flutter` avoids the
+  SDK's GitHub version-check hang in this environment.
 - Mobile apps are **Flutter with local SQLite**, syncing to PostgreSQL. The
   protocol is: `GET /api/v1/my/events` (assigned events) → `GET /api/v1/sync/pull?since=<ISO>`
   (incremental snapshot of events/guests/invitations/gates/ticket_types, scoped to
