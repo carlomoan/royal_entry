@@ -46,6 +46,7 @@
 | **Viewer Passes** | Stream codes, device limits, public `/watch/{event}` + redemption | Viewer & Transport tab | ✅ |
 | **Transport (pilot)** | Trips as events, seat inventory, seat sale, boarding scans, manifest | Viewer & Transport tab | ✅ |
 | **Attendance Reconciliation** | Source/trust levels, bulk import + unmatched queue + undo, walk-ins, headcount gaps, close-event sign-off | Attendance tab + report | ✅ |
+| **Event-Scoped Reports** | `/reports/summary` and `/reports/export` accept `event_id` with tenant validation; all five CSV exports filtered | Reports page event selector, scope-aware labels and filenames | ✅ |
 | **Recurring Events** | — | — | ❌ |
 | **Waitlist Management** | — | — | ❌ |
 | **Seat/Table Assignment** | Table reservations + seating suggestions; `seat_number` field exists | No full seat-map UI yet | ⚠️ |
@@ -253,6 +254,13 @@
 ---
 
 ## 17. Recent Updates (2026-11-21 → 2026-12-03)
+
+### Event-scoped reports (2026-12-03)
+- ✅ The Reports page now has an **Event** selector. Summary metrics and all CSV
+  exports are scoped to the selected event (or all events when unset).
+- ✅ Backend `ReportsQuery` / `ExportQuery` accept `event_id`; the handler verifies
+  the event belongs to the caller's organization before applying the filter.
+  Exported filenames include the event ID when scoped.
 
 ### WhatsApp card preview fix (2026-12-03)
 - ✅ Removed the dead card-layout designer from `/events/{id}/whatsapp-preview`. It

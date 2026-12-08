@@ -238,8 +238,11 @@ is notified of the outcome.
    the panel. Scanner Attendants are taken here automatically after sign-in.
 
 ### 4.7 Reports
-**Reports** — summary + exportable reports (events, guests, payments, michango,
-broadcasts) as CSV.
+**Reports** — choose an event from the **Event** selector (or leave it on **All
+events**) at the top of the page. The summary cards, breakdown and every CSV
+export then cover only that event. Exports are available for events, guests,
+payments, michango and broadcasts; the downloaded filename includes the event
+ID when a single event is selected.
 
 ### 4.8 Settings (account)
 **Settings** — organization profile, account settings, and **team management**
